@@ -53,17 +53,27 @@ for function, changes in (
             if function is slope_no_front_segments and field == "front_valid":
                 changed.fields["front_range"][70:70 + count] = 30.
             segments = function(changed)
+            if function is slope_no_front_segments and field == "ego_speed_mps":
+                # A brief speed departure is retained by the two-second
+                # steady-cruise excursion rule, unlike an invalid control frame.
+                assert [(s.start, s.end) for s in segments] == [(entry_offset, 140)]
+                continue
             assert [(s.start, s.end) for s in segments] == [
                 (entry_offset, 69), (70 + count + entry_offset, 140)
             ], (field, count, segments)
             assert all(not (s.start <= 70 <= s.end) for s in segments)
     # Individually too-short halves must not qualify through a one-frame gap.
     short = deepcopy(frame)
-    short.fields = {key: values[:81].copy() for key, values in fields.items()}
-    short.fields["acc_active_flag"][40] = False
+    length, gap = (61, 30) if function is curvature_segments else (81, 40)
+    short.fields = {key: values[:length].copy() for key, values in fields.items()}
+    short.fields["acc_active_flag"][gap] = False
     assert function(short) == []
 
-# Minimum lengths and curvature frame count retain their original boundaries.
+sustained = deepcopy(frame)
+sustained.fields["ego_speed_mps"][70:95] = 14
+assert [(s.start, s.end) for s in slope_no_front_segments(sustained)] == [(10, 69)]
+
+# Curvature uses a three-second timestamp span; shape still needs five high-curvature samples.
 for value in (20.01, 30., np.inf):
     changed = deepcopy(frame)
     changed.fields["front_valid"][:] = True
@@ -74,7 +84,7 @@ for value in (3.5, 20., np.nan):
     changed.fields["front_valid"][:] = True
     changed.fields["front_ttc"][:] = value
     assert not curvature_segments(changed)
-for count, expected in ((49, False), (50, True)):
+for count, expected in ((30, False), (31, True)):
     changed = deepcopy(frame)
     changed.fields = {key: values[:count].copy() for key, values in fields.items()}
     assert bool(curvature_segments(changed)) == expected

@@ -19,6 +19,10 @@ from metric_utils import (
     time_window_moving_average,
 )
 from signal_preprocessor import SignalFrame
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from mining_common.stop_jerk import acceleration_oscillation_events
 
 
 class AccTorqueJerkinessCountMetric(BaseMetric):
@@ -29,8 +33,6 @@ class AccTorqueJerkinessCountMetric(BaseMetric):
         "acceleration",
         "acc_active_flag",
         "pedal_override_flag",
-        "actual_drive_torque",
-        "actual_brake_torque",
     )
 
     pad_s = 0.35
@@ -78,86 +80,14 @@ class AccTorqueJerkinessCountMetric(BaseMetric):
         return valid
 
     def _evaluate_with_valid(self, frame: SignalFrame, valid: np.ndarray) -> MetricResult:
-        acceleration = frame.col("acceleration").astype(float)
-        base_events = jerkiness_events(frame, valid, acceleration)
-        acceleration_smooth = time_window_moving_average(
-            frame.time_s,
-            acceleration,
-            self.short_acceleration_window_s,
-        )
-        acceleration_trend = time_window_moving_average(
-            frame.time_s,
-            acceleration,
-            self.trend_acceleration_window_s,
-        )
-        acceleration_highpass = acceleration_smooth - acceleration_trend
-        jerk = jerk_from_acceleration(frame.time_s, acceleration)
-        drive_torque = time_window_moving_average(
-            frame.time_s,
-            frame.col("actual_drive_torque").astype(float),
-            self.torque_smoothing_window_s,
-        )
-        brake_torque = time_window_moving_average(
-            frame.time_s,
-            frame.col("actual_brake_torque").astype(float),
-            self.torque_smoothing_window_s,
-        )
-        drive_rate = derivative(frame.time_s, drive_torque)
-        brake_rate = derivative(frame.time_s, brake_torque)
-
-        torque_events: List[MetricEvent] = []
-        for base_event in base_events:
-            seg = Segment(
-                int(base_event.values["start_index"]),
-                int(base_event.values["end_index"]),
-            )
-            passed, transient_seg, values = self._torque_matches_acceleration(
-                frame,
-                seg,
-                acceleration_smooth,
-                acceleration_highpass,
-                jerk,
-                drive_torque,
-                brake_torque,
-                drive_rate,
-                brake_rate,
-            )
-            if not passed:
-                continue
-
-            values.update(
-                {
-                    "base_jerkiness_severity": base_event.severity,
-                    "amplitude": base_event.values.get("amplitude"),
-                    "sign_flips": base_event.values.get("sign_flips"),
-                }
-            )
-            severity = round(
-                float(base_event.severity)
-                + values["abs_jerk_p95"] * 20.0
-                + values["highpass_acc_peak"] * 120.0
-                + max(values["drive_rate_peak_near_positive_jerk"], 0.0) / 200.0
-                + max(values["brake_rate_peak_near_negative_jerk"], 0.0) / 200.0,
-                3,
-            )
-            torque_events.append(
-                event_from_segment(
-                    frame,
-                    transient_seg if transient_seg is not None else seg,
-                    severity,
-                    "扭矩校验顿挫：驱动扭矩上升对应加速度上升，制动扭矩上升对应减速度增大",
-                    values,
-                )
-            )
-
-        return result_from_events(
-            self.name,
-            self.category,
-            frame,
-            len(torque_events),
-            torque_events,
-            self.result_mode,
-        )
+        swings = acceleration_oscillation_events(frame.time_s, frame.col("acceleration"), valid)
+        events = []
+        for swing in swings:
+            seg = Segment(swing["start_index"], swing["end_index"])
+            events.append(event_from_segment(
+                frame, seg, swing["severity"], "实际加速度短时振荡（刹停顿挫同口径）", swing,
+            ))
+        return result_from_events(self.name, self.category, frame, len(events), events, self.result_mode)
 
     def _torque_matches_acceleration(
         self,

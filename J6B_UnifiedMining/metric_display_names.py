@@ -34,13 +34,11 @@ METRIC_DISPLAY_NAMES = {
     "acc_lost_arbitration": "行车断握手",
     "acc_override_brake_request_jerkiness": "进Override后顿挫",
     "acc_start_no_override_jerkiness": "起步顿挫",
-    "tcs_activation_count": "TCS激活",
-    "vse_activation_count": "VSE激活",
 }
 
 
 def is_retired_metric(metric_name: str) -> bool:
-    return (metric_name.startswith(("acc_exit_after_", "driving_uninterfered_accel_")))
+    return metric_name in {"tcs_activation_count", "vse_activation_count"} or (metric_name.startswith(("acc_exit_after_", "driving_uninterfered_accel_")))
 
 
 def metric_display_name(metric_name: str) -> str:

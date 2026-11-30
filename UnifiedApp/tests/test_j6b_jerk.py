@@ -115,11 +115,15 @@ for name, calculation in (("min_jerk", np.nanmin), ("max_jerk", np.nanmax),
     value, when, _ = measure_segment(frame, Segment(30, 350), name)
     np.testing.assert_allclose(value, calculation(expected[30:351]))
     assert t[30] <= when <= t[350]
-for module in (acc_heavy_braking_count, acc_torque_jerkiness_count):
+for module in (acc_heavy_braking_count,):
     with patch.object(module, "jerk_from_acceleration", wraps=jerk_from_acceleration) as calculate:
         module.create_metric().evaluate(frame)
         calculate.assert_called_once()
         np.testing.assert_array_equal(calculate.call_args.args[1], acceleration)
+with patch.object(acc_torque_jerkiness_count, "acceleration_oscillation_events", wraps=acc_torque_jerkiness_count.acceleration_oscillation_events) as calculate:
+    acc_torque_jerkiness_count.create_metric().evaluate(frame)
+    calculate.assert_called_once()
+    np.testing.assert_array_equal(calculate.call_args.args[1], acceleration)
 with patch.object(metric_utils, "jerk_from_acceleration", wraps=jerk_from_acceleration) as calculate:
     metric_utils.jerkiness_events(frame, np.ones(t.size, dtype=bool), acceleration)
     calculate.assert_called_once()

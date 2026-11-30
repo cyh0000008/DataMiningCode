@@ -362,6 +362,17 @@ for _powertrain in POWERTRAIN_TYPES:
         }
         if not _is_j6b:
             _standards["绿灯起步舒适性"] = "最大jerk<=2.5m/s3"
+        waveform = (
+            "实际加速度0.3s平滑、0.3s拟合jerk；正负换向两侧各≥3个连续样本越过±0.8m/s³；"
+            "候选>0.5s且≤4s；1s内峰谷差≥0.75m/s²；转折前后各0.45s内变化均≥0.30m/s²"
+        )
+        start_window = 3 if not _is_j6b and _is_ice else 1
+        _standards.update({
+            "顿挫": f"ACC active且无override、车速>0；排除override释放后2s及起步{start_window}s；" + waveform,
+            "Override后顿挫": "释放后完整2s内持续active且无再次override；不足2s丢弃，按窗口计数；" + waveform,
+            "进Override后顿挫": "ACC active且override中、油门>0、车速>0；" + waveform,
+            "起步顿挫": f"ACC激活后{start_window}s内、无override、车速>0；" + waveform,
+        })
         POWERTRAIN_METRIC_STANDARD_OVERRIDES[_powertrain][_profile] = _standards
 
 
@@ -1558,6 +1569,7 @@ def insert_powertrain_header(ws, powertrain_type: str, label: str = "动力形�
 
 def remove_retired_metric_rows(ws, report_profile: str) -> None:
     retired = {
+        "TCS激活", "VSE激活",
         "ABS触发关联ACC退出", "TCS触发关联ACC退出", "VSE触发关联ACC退出",
     }
     retired.update(

@@ -1,5 +1,20 @@
 BRAKE_INTERFACES = ("Fx", "Ax")
 AX_METRICS = frozenset({"stop_jerk", "acc_brake_rapid_toggle_decel_jump_count"})
+SHARED_METRICS = frozenset({
+    "acc_torque_jerkiness_count", "acc_jerkiness", "acc_jerkiness_after_override_release",
+    "acc_override_brake_request_jerkiness", "acc_start_no_override_jerkiness",
+    "stop2go_max_acc", "stop2go_max_jerk", "stop2go_start_time", "stop2go_max_acc_time",
+    "curvature_min_speed", "curvature_min_acc", "curvature_min_jerk",
+    "slope_no_frnt_vel_fluct", "slope_no_frnt_acc", "slope_no_frnt_jerk",
+    "follow_stop_max_acc", "follow_stop_min_frntobj_dis", "follow_stop_min_jerk",
+    "follow_stop_ttc", "follow_stop_min_ttc_frntobj_dec", "follow_start_latency", "follow_start_jerk",
+    "redlight_stop_dis", "redlight_min_jerk", "traffic_light_stop2go_time",
+    "traffic_light_stop2go_max_accel", "traffic_light_stop2go_accel_time",
+    "traffic_light_stop2go_max_accel_time", "traffic_light_stop2go_max_jerk",
+    "acc_rollback_count", "acc_set_speed_reach", "acc_unreasonable_low_speed_count",
+    "acc_heavy_braking_count", "acc_heavy_braking_after_override_release_count", "acc_lost_arbitration",
+})
+REMOVED_METRICS = frozenset({"tcs_activation_count", "vse_activation_count"})
 
 
 def normalize_brake_interface(value="Fx"):
@@ -10,4 +25,9 @@ def normalize_brake_interface(value="Fx"):
 
 
 def metric_matches_interface(name, interface="Fx"):
-    return (name in AX_METRICS) == (normalize_brake_interface(interface) == "Ax")
+    interface = normalize_brake_interface(interface)
+    if name in REMOVED_METRICS:
+        return False
+    if name in SHARED_METRICS:
+        return True
+    return (name in AX_METRICS) == (interface == "Ax")

@@ -138,7 +138,7 @@ def analyze_acc_start_no_override_jerkiness(
         start_timestamp=start_timestamp,
         end_timestamp=end_timestamp,
         metric_name="acc_start_no_override_jerkiness",
-        method="acc_start_no_override_torque_gated_jerkiness",
+        method="acc_start_no_override_waveform_jerkiness",
         **jerkiness_options,
     )
     events = list(jerkiness_result["events"])

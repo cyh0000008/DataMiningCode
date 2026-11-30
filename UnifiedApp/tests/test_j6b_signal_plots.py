@@ -102,7 +102,7 @@ with tempfile.TemporaryDirectory() as folder:
     config = {
         "input_path": [str(work)], "powertrain_type": "PHEV",
         "signals": {name: "sample/signals/" + name for name in data},
-        "enabled_metrics": ["follow_stop_min_jerk", "tcs_activation_count"],
+        "enabled_metrics": ["follow_stop_min_jerk"],
         "bad_case_signal_plots": True, "output_dir": str(work / "run"),
         "report_name": "Longitudinal_CPI_Report",
     }
@@ -118,7 +118,7 @@ with tempfile.TemporaryDirectory() as folder:
     expected_jerk = jerk_from_acceleration(t, accel)
     assert abs(event.values["screening_value"] - np.nanmin(expected_jerk[:201])) < 1e-8
     assert event.values["value_time_s"] >= 3
-    # Actual end-to-end entry point reopens the synthetic H5 and embeds both CPI and MPI plots.
+    # Actual end-to-end entry point reopens the synthetic H5 and embeds the CPI plot.
     config["bad_case_extract_config"] = str(work / "bad_case_extract.json")
     cfg.write_text(json.dumps(config), encoding="utf-8")
     (work / "bad_case_extract.json").write_text(json.dumps({"enabled": True}), encoding="utf-8")
@@ -131,7 +131,7 @@ with tempfile.TemporaryDirectory() as folder:
         ws = wb.active
         headers = header_columns(ws)
         assert "关键信号图" in headers and "绘图状态" in headers
-        assert len(ws._images) == 2, len(ws._images)
+        assert len(ws._images) == 1, len(ws._images)
         cases = read_cases(ws, headers)
         cpi = next(case for case in cases if case.metric_name == "follow_stop_min_jerk")
         panel = build_evidence_panel(frame, cpi, np.ones(t.size, dtype=bool))
@@ -141,9 +141,6 @@ with tempfile.TemporaryDirectory() as folder:
         assert not np.any(panel.highlight[t > cpi.end_s])
         assert "判定值时刻" in dict(evidence_markers(cpi))
         assert "-2.3" in evidence_summary(cpi)
-        mpi = next(case for case in cases if case.metric_name == "tcs_activation_count")
-        assert mpi.start_s == 10.5
-        assert build_evidence_panel(frame, mpi, np.ones(t.size, dtype=bool)) is None
         for case in cases:
             assert ws.cell(case.row_index, headers["绘图状态"]).value.startswith("已生成")
             assert ws.cell(case.row_index, headers["绘图状态"]).hyperlink is None
@@ -154,7 +151,7 @@ with tempfile.TemporaryDirectory() as folder:
     generate_report_with_images(report, report, config=config)
     repeated = load_workbook(report)
     try:
-        assert len(repeated.active._images) == 2
+        assert len(repeated.active._images) == 1
     finally:
         repeated.close()
     # Scalar measurements use an event statistic, not a fictional instantaneous signal.
@@ -180,7 +177,7 @@ with tempfile.TemporaryDirectory() as folder:
         failed_headers = header_columns(failed_ws)
         assert len(failed_ws._images) == 0
         assert failed_ws.cell(2, failed_headers["绘图状态"]).value.startswith("绘图失败")
-        assert "失败 2" in logs[-1]
+        assert "失败 1" in logs[-1]
     finally:
         failed_wb.close()
     # Every active metric can render its available contextual signals, even with no scalar threshold.

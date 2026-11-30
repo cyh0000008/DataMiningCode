@@ -173,7 +173,7 @@ def count_acc_override_brake_request_jerkiness_events(
         start_timestamp=start_timestamp,
         end_timestamp=end_timestamp,
         metric_name="acc_override_brake_request_jerkiness",
-        method="acc_on_override_torque_gated_jerkiness",
+        method="acc_on_override_waveform_jerkiness",
         smoothing_window=smoothing_window,
         deadband=deadband,
         min_oscillation_amplitude=min_oscillation_amplitude,
@@ -202,7 +202,7 @@ def count_acc_override_brake_request_jerkiness_events(
 def _empty_result(start_timestamp: float, end_timestamp: float) -> dict[str, object]:
     return {
         "metric_name": "acc_override_brake_request_jerkiness",
-        "method": "acc_on_override_torque_gated_jerkiness",
+        "method": "acc_on_override_waveform_jerkiness",
         "event_count": 0,
         "valid_sample_count": 0,
         "candidate_sample_count": 0,

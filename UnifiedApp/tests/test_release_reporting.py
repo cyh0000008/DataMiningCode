@@ -120,7 +120,7 @@ if sys.argv[1] == "MMT":
     assert not any(name.startswith("apa_") for name in names), names
 assert not any(name.startswith(("acc_exit_after_", "driving_uninterfered_accel_")) for name in names), names
 assert "acc_lost_arbitration" in names, names
-assert "tcs_activation_count" in names and "vse_activation_count" in names, names
+assert "tcs_activation_count" not in names and "vse_activation_count" not in names, names
 assert "follow_stop_min_jerk" in names, names
 assert "slope_no_frnt_vel_fluct" in names, names
 print("Loaded metrics:", len(names))

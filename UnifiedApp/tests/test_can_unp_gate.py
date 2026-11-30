@@ -60,7 +60,9 @@ with tempfile.TemporaryDirectory() as tmp:
     peer.mkdir()
     t = np.round(np.arange(100., 110.01, .1), 6)
     lost = importlib.import_module("metrics.can.code.acc_lost_arbitration")
-    tcs = importlib.import_module("metrics.can.code.tcs_activation_count")
+    from types import SimpleNamespace
+    tcs = SimpleNamespace(__file__=lost.__file__, TCS_ACTIVE_SIGNAL="Synthetic.Ungated", REQUIRED_SIGNALS=["Synthetic.Ungated"],
+        __run_haoran_data_run__=lambda context: (True, [], {"All Case Count": 1, "Bad Case": 1, "Severity Score": 0.}))
     signals = {
         lost.ACC_ACTIVE_SIGNAL: np.ones(t.size),
         lost.REQUEST_STATE_SIGNAL: np.full(t.size, 2.),
@@ -69,8 +71,8 @@ with tempfile.TemporaryDirectory() as tmp:
     }
     h5path = folder / "_msd_can_data.h5"
     write_h5(h5path, t, signals)
-    names = ("acc_lost_arbitration", "tcs_activation_count")
-    modules = [importlib.import_module("metrics.can.code." + name) for name in names]
+    names = ("acc_lost_arbitration", "ungated_reference")
+    modules = [lost, tcs]
     metrics = [MetricModule("can", "can", name, name + ".py", Path(module.__file__),
                             module, module.__run_haoran_data_run__, "MPI")
                for name, module in zip(names, modules)]
@@ -97,7 +99,7 @@ with tempfile.TemporaryDirectory() as tmp:
     write_unp(folder, t, [False] * len(t))
     rows, state, out = run("off")
     assert rows["acc_lost_arbitration"]["Bad Case"] == "0"
-    assert rows["tcs_activation_count"]["Bad Case"] == "1"  # No ACC requirement.
+    assert rows["ungated_reference"]["Bad Case"] == "1"  # No ACC requirement.
     write_unp(folder, t, [True] * len(t))
     signals[lost.ACC_ACTIVE_SIGNAL] = np.zeros(t.size)
     write_h5(h5path, t, signals)
@@ -132,7 +134,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert all("未统计：Topic UNP" in rows[name]["符合要求的内容"]
                    for name in ("acc_lost_arbitration",)), rows
         assert rows["acc_lost_arbitration"]["检查结果"] == "未统计"
-        assert rows["tcs_activation_count"]["Bad Case"] == "1"
+        assert rows["ungated_reference"]["Bad Case"] == "1"
         assert sum(task["status"] == TASK_STATUS_SKIPPED_UNP for task in state.tasks.values()) == 1
         report = generate_unified_report(out, "report", "2026-11-09_16-34-04",
                                         {metric.output_prefix: "MPI" for metric in metrics})
@@ -149,7 +151,7 @@ with tempfile.TemporaryDirectory() as tmp:
     rows, state, out = run("missing")
     assert "缺少 Topic" in rows["acc_lost_arbitration"]["符合要求的内容"]
     assert rows["acc_lost_arbitration"]["段里程(km)"] == "0.0"
-    assert rows["tcs_activation_count"]["Bad Case"] == "1"
+    assert rows["ungated_reference"]["Bad Case"] == "1"
 
     mixed = work / "mixed"
     mixed.mkdir()
@@ -232,7 +234,7 @@ with tempfile.TemporaryDirectory() as tmp:
         module = importlib.import_module("metrics.can.code." + path.stem)
         if requires_unp(module):
             affected.append(path.stem)
-    assert len(affected) == 10, affected
+    assert len(affected) == 11, affected
     assert all(name.startswith("acc_") for name in affected), affected
     assert not requires_unp(tcs)
 '''],

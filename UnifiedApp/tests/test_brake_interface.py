@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from openpyxl import load_workbook
-from mining_common.brake_interface import AX_METRICS, metric_matches_interface
+from mining_common.brake_interface import AX_METRICS, SHARED_METRICS, REMOVED_METRICS, metric_matches_interface
 from UnifiedApp.unified_app.job_spec import J6BJobSpec, MMTJobSpec, CompareJobSpec
 from CompareKPI_United.mpi_cpi_compare import build_report, find_comparison_date_groups, resolve_signal_mapping
 from UnifiedApp.tests.test_release_reporting import ReleaseReportingTests, ROOT
@@ -22,7 +22,10 @@ class BrakeInterfaceTests(unittest.TestCase):
         for name in AX_METRICS:
             self.assertTrue(metric_matches_interface(name, "Ax"))
             self.assertFalse(metric_matches_interface(name, "Fx"))
-        self.assertFalse(metric_matches_interface("stop2go_max_acc", "Ax"))
+        self.assertTrue(metric_matches_interface("stop2go_max_acc", "Ax"))
+        for name in REMOVED_METRICS:
+            self.assertFalse(metric_matches_interface(name, "Fx"))
+            self.assertFalse(metric_matches_interface(name, "Ax"))
         self.assertTrue(metric_matches_interface("stop2go_max_acc", "Fx"))
 
     def test_actual_loaders(self):
@@ -33,7 +36,8 @@ c=load_config(Path('config.json'))
 for interface in ('Fx','Ax'):
  c['brake_interface']=interface
  names={m.name for m in load_metrics(Path('filters'),['all'],c)}
- assert (names==AX_METRICS) if interface=='Ax' else (names and not names&AX_METRICS)
+ assert names and not names&REMOVED_METRICS
+ assert (names <= AX_METRICS|SHARED_METRICS and AX_METRICS<=names) if interface=='Ax' else not names&AX_METRICS
 ''',
             "MMT_UnifiedMining": '''from DataMining import load_config,load_metric_modules
 c=load_config('config.json')
@@ -42,11 +46,12 @@ for interface in ('Fx','Ax'):
  for p in c.pipelines:
   p.brake_interface=interface
   names.update(m.name for m in load_metric_modules(p))
- assert (names==AX_METRICS) if interface=='Ax' else (names and not names&AX_METRICS)
+ assert names and not names&REMOVED_METRICS
+ assert (names <= AX_METRICS|SHARED_METRICS and AX_METRICS<=names) if interface=='Ax' else not names&AX_METRICS
 ''',
         }
         for folder, script in scripts.items():
-            script = "from pathlib import Path\nimport sys\nsys.path.insert(0,str(Path.cwd().parent))\nfrom mining_common.brake_interface import AX_METRICS\n" + script
+            script = "from pathlib import Path\nimport sys\nsys.path.insert(0,str(Path.cwd().parent))\nfrom mining_common.brake_interface import AX_METRICS, SHARED_METRICS, REMOVED_METRICS\n" + script
             result = subprocess.run([sys.executable, "-c", script], cwd=ROOT.parent / folder, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
@@ -73,7 +78,8 @@ for interface in ('Fx','Ax'):
                     if mapping and not sheet.row_dimensions[row].hidden:
                         visible.add(mapping[1])
                 if interface == "Ax":
-                    self.assertEqual(visible, AX_METRICS)
+                    self.assertTrue(AX_METRICS <= visible)
+                    self.assertTrue(visible <= AX_METRICS | SHARED_METRICS)
                 else:
                     self.assertFalse(visible & AX_METRICS)
                 book.close()

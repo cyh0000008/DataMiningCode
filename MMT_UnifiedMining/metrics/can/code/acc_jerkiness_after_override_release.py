@@ -131,7 +131,7 @@ def analyze_acc_jerkiness_after_override_release(
         start_timestamp=start_timestamp,
         end_timestamp=end_timestamp,
         metric_name="acc_jerkiness_after_override_release",
-        method="post_override_release_torque_gated_jerkiness",
+        method="post_override_release_waveform_jerkiness",
         **jerkiness_options,
     )
     events = list(jerkiness_result["events"])

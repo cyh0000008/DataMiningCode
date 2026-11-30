@@ -154,13 +154,14 @@ class LarkCliSelectionTests(unittest.TestCase):
                 "SPECPATH": str(spec.parent), "Analysis": analysis,
                 "PYZ": Mock(), "EXE": Mock(),
             })
-        self.assertEqual(analysis.call_args.kwargs["datas"], [(str(manifest), ".")])
+        assets = (str(spec.parent.parent / "assets"), "assets")
+        self.assertEqual(analysis.call_args.kwargs["datas"], [assets, (str(manifest), ".")])
         with patch.dict(os.environ, {}, clear=True):
             runpy.run_path(str(spec), init_globals={
                 "SPECPATH": str(spec.parent), "Analysis": analysis,
                 "PYZ": Mock(), "EXE": Mock(),
             })
-        self.assertEqual(analysis.call_args.kwargs["datas"], [])
+        self.assertEqual(analysis.call_args.kwargs["datas"], [assets])
 
 
 if __name__ == "__main__":

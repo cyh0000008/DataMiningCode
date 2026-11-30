@@ -16,8 +16,6 @@ class AccOverrideBrakeRequestJerkinessMetric(AccTorqueJerkinessCountMetric):
         "acc_active_flag",
         "pedal_override_flag",
         "accelerator_pedal_pos",
-        "actual_drive_torque",
-        "actual_brake_torque",
     )
 
     def evaluate(self, frame: SignalFrame) -> MetricResult:

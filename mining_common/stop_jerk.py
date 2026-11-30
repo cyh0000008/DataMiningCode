@@ -204,6 +204,47 @@ def oscillation_windows(times, acceleration, jerk, *, local_turn=True):
         if best is not None:
             yield best
 
+def acceleration_oscillation_events(times, acceleration, valid):
+    """Use the stop-jerk waveform rule within each uninterrupted eligible span.
+
+    Input times are seconds. Scene masks and gaps split spans before smoothing,
+    so an excluded sample cannot influence an adjacent valid scene.
+    """
+    times = np.asarray(times, dtype=float)
+    acceleration = np.asarray(acceleration, dtype=float)
+    valid = np.asarray(valid, dtype=bool)
+    if times.shape != acceleration.shape or times.shape != valid.shape:
+        raise ValueError("Oscillation inputs must have matching shapes")
+    eligible = valid & np.isfinite(times) & np.isfinite(acceleration)
+    events = []
+    start = 0
+    while start < len(times):
+        if not eligible[start]:
+            start += 1
+            continue
+        end = start + 1
+        while end < len(times) and eligible[end] and 0 < times[end] - times[end - 1] <= DEFAULTS["control_max_gap_s"] + 1e-9:
+            end += 1
+        if end - start >= 3:
+            axis = times[start:end] - times[start]
+            smoothed = moving_average(axis, acceleration[start:end], DEFAULTS["smooth_window_s"])
+            jerk = fitted_jerk(axis, smoothed)
+            for left, right, low, high, amplitude in oscillation_windows(axis, smoothed, jerk):
+                first = start + int(np.searchsorted(axis, left - 1e-9))
+                last = start + int(np.searchsorted(axis, right + 1e-9, side="right")) - 1
+                events.append({
+                    "start_index": first, "end_index": last,
+                    "start_timestamp": float(times[first]), "end_timestamp": float(times[last]),
+                    "duration": float(times[last] - times[first]), "sample_count": last - first + 1,
+                    "amplitude": amplitude, "sign_flips": 1,
+                    "low_time_s": float(times[start] + low), "high_time_s": float(times[start] + high),
+                    "severity": amplitude / DEFAULTS["actual_swing_min_amplitude_mps2"] * 100,
+                    "detection_type": "stop_jerk_waveform",
+                })
+        start = end
+    return events
+
+
 def classify_actuator_response(times, ref, ref_smoothed, ref_jerk, swings):
     """A confirmed actual oscillation with no target oscillation in its local window."""
     if not swings:

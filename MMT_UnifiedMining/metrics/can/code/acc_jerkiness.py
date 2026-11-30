@@ -10,6 +10,9 @@ from pathlib import Path
 from typing import Any
 
 from signal_lib import FolderSession, mask_to_segments
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
+from mining_common.stop_jerk import acceleration_oscillation_events, DEFAULTS as STOP_JERK_DEFAULTS
 
 
 METRIC_CATEGORY = "MPI"
@@ -61,14 +64,7 @@ DEFAULT_MIN_BRAKE_RATE_PEAK_NEAR_NEGATIVE_JERK = 2500.0
 DEFAULT_MIN_DIRECTION_SAMPLES = 3
 
 
-REQUIRED_SIGNALS = [
-    ACCELERATION_SIGNAL,
-    SPEED_SIGNAL,
-    ACC_ACTIVE_SIGNAL,
-    PEDAL_OVERRIDE_SIGNAL,
-    ACTUAL_DRIVE_TORQUE_SIGNAL,
-    ACTUAL_BRAKE_TORQUE_SIGNAL,
-]
+REQUIRED_SIGNALS = [ACCELERATION_SIGNAL, SPEED_SIGNAL, ACC_ACTIVE_SIGNAL, PEDAL_OVERRIDE_SIGNAL]
 
 SIGNAL_KEYS = {
     "acceleration": ACCELERATION_SIGNAL,
@@ -213,7 +209,7 @@ def count_acc_jerkiness_events(
         start_timestamp=start_timestamp,
         end_timestamp=end_timestamp,
         metric_name="acc_jerkiness",
-        method="torque_gated_oscillation_based_or_extended",
+        method="waveform_oscillation_based_or_extended",
         excluded_scene_mask=excluded_scene_mask,
         smoothing_window=smoothing_window,
         deadband=deadband,
@@ -303,198 +299,23 @@ def evaluate_acc_jerkiness_from_axis(
     min_direction_samples: int = DEFAULT_MIN_DIRECTION_SAMPLES,
     excluded_scene_mask: list[bool] | None = None,
 ) -> dict[str, object]:
-    parameters = _jerkiness_parameters(
-        smoothing_window=smoothing_window,
-        deadband=deadband,
-        min_oscillation_amplitude=min_oscillation_amplitude,
-        min_sign_flips=min_sign_flips,
-        sign_flip_min_stable_samples=sign_flip_min_stable_samples,
-        amplitude_window_seconds=amplitude_window_seconds,
-        min_event_duration_seconds=min_event_duration_seconds,
-        max_event_duration_seconds=max_event_duration_seconds,
-        merge_gap_seconds=merge_gap_seconds,
-        long_pattern_min_phase_seconds=long_pattern_min_phase_seconds,
-        long_pattern_max_phase_seconds=long_pattern_max_phase_seconds,
-        long_pattern_min_phase_amplitude=long_pattern_min_phase_amplitude,
-        long_pattern_min_phase_count=long_pattern_min_phase_count,
-        long_pattern_max_gap_seconds=long_pattern_max_gap_seconds,
-        decel_jump_window_seconds=decel_jump_window_seconds,
-        decel_jump_min_drop=decel_jump_min_drop,
-        decel_jump_rebound_window_seconds=decel_jump_rebound_window_seconds,
-        decel_jump_min_rebound=decel_jump_min_rebound,
-        decel_jump_min_jump_slope=decel_jump_min_jump_slope,
-        decel_jump_min_rebound_slope=decel_jump_min_rebound_slope,
-        torque_pad_seconds=torque_pad_seconds,
-        short_acceleration_window_seconds=short_acceleration_window_seconds,
-        trend_acceleration_window_seconds=trend_acceleration_window_seconds,
-        torque_smoothing_window_seconds=torque_smoothing_window_seconds,
-        max_base_event_duration_seconds=max_base_event_duration_seconds,
-        peak_match_window_seconds=peak_match_window_seconds,
-        transient_pad_seconds=transient_pad_seconds,
-        min_positive_jerk_peak=min_positive_jerk_peak,
-        max_negative_jerk_peak=max_negative_jerk_peak,
-        min_abs_jerk_p95=min_abs_jerk_p95,
-        min_highpass_accel_rms=min_highpass_accel_rms,
-        min_highpass_accel_peak=min_highpass_accel_peak,
-        min_drive_torque_range=min_drive_torque_range,
-        min_brake_torque_range=min_brake_torque_range,
-        min_drive_rate_peak_near_positive_jerk=min_drive_rate_peak_near_positive_jerk,
-        min_brake_rate_peak_near_negative_jerk=min_brake_rate_peak_near_negative_jerk,
-        min_direction_samples=min_direction_samples,
-    )
-    if len(axis) < 3:
-        return _make_jerkiness_result(metric_name, method, 0, 0, [], [], start_timestamp, end_timestamp, parameters)
-
+    # Legacy keyword arguments stay accepted for existing scene wrappers.
+    # Waveform thresholds now come from the same defaults as stop jerk.
     usable_length = min(len(axis), len(accel_values), len(valid_mask))
-    if usable_length < len(axis):
-        axis = axis[:usable_length]
-        accel_values = accel_values[:usable_length]
-        valid_mask = valid_mask[:usable_length]
-    accel_values = [_safe_float(value) for value in accel_values]
-
-    smoothed_acceleration, jerk_values = sustained_jerk(axis, accel_values, smoothing_window)
-    slope = jerk_values[1:]
-
-    candidate_timestamps = axis[1:]
-    candidate_mask = [valid_mask[index] and valid_mask[index - 1] and math.isfinite(slope[index - 1]) for index in range(1, len(axis))]
-    valid_sample_count = sum(candidate_mask)
-
-    original_candidate_mask = _detect_oscillation_candidates(
-        candidate_timestamps,
-        slope,
-        candidate_mask,
-        smoothed_acceleration[1:],
-        deadband,
-        min_oscillation_amplitude,
-        min_sign_flips,
-        sign_flip_min_stable_samples,
-        amplitude_window_seconds,
-        min_event_duration_seconds,
-        max_event_duration_seconds,
-    )
-    original_event_mask = _merge_short_gaps(candidate_timestamps, original_candidate_mask, merge_gap_seconds)
-    original_events = _build_event_details(
-        candidate_timestamps,
-        original_event_mask,
-        smoothed_acceleration[1:],
-        slope,
-        deadband,
-        min_oscillation_amplitude,
-        min_sign_flips,
-        sign_flip_min_stable_samples,
-        amplitude_window_seconds,
-        min_event_duration_seconds,
-        max_event_duration_seconds,
-        detection_type="oscillation",
-    )
-
-    long_cycle_events = _detect_long_cycle_events(
-        timestamps=candidate_timestamps,
-        smoothed_acceleration=smoothed_acceleration[1:],
-        slope=slope,
-        valid_mask=candidate_mask,
-        deadband=deadband,
-        min_phase_seconds=long_pattern_min_phase_seconds,
-        max_phase_seconds=long_pattern_max_phase_seconds,
-        min_phase_amplitude=long_pattern_min_phase_amplitude,
-        min_phase_count=long_pattern_min_phase_count,
-        max_gap_seconds=long_pattern_max_gap_seconds,
-        min_oscillation_amplitude=min_oscillation_amplitude,
-        min_sign_flips=min_sign_flips,
-    )
-    decel_jump_events = _detect_decel_jump_events(
-        timestamps=candidate_timestamps,
-        smoothed_acceleration=smoothed_acceleration[1:],
-        valid_mask=candidate_mask,
-        min_oscillation_amplitude=min_oscillation_amplitude,
-        min_sign_flips=min_sign_flips,
-        window_seconds=decel_jump_window_seconds,
-        min_drop=decel_jump_min_drop,
-        rebound_window_seconds=decel_jump_rebound_window_seconds,
-        min_rebound=decel_jump_min_rebound,
-        min_jump_slope=decel_jump_min_jump_slope,
-        min_rebound_slope=decel_jump_min_rebound_slope,
-    )
-    base_events = _merge_event_details(
-        original_events + long_cycle_events + decel_jump_events,
-        candidate_timestamps,
-        smoothed_acceleration[1:],
-        slope,
-        deadband,
-        min_oscillation_amplitude,
-        min_sign_flips,
-        sign_flip_min_stable_samples,
-        merge_gap_seconds,
-    )
-    base_events = [event for event in base_events
-                   if float(event["end_timestamp"]) - float(event["start_timestamp"]) > min_event_duration_seconds]
-    base_events = _filter_events_by_reversal_pattern(
-        events=base_events,
-        timestamps=candidate_timestamps,
-        smoothed_acceleration=smoothed_acceleration[1:],
-        jump_window_seconds=decel_jump_window_seconds,
-        min_jump_amplitude=decel_jump_min_drop,
-        rebound_window_seconds=decel_jump_rebound_window_seconds,
-        min_rebound=decel_jump_min_rebound,
-        min_jump_slope=decel_jump_min_jump_slope,
-        min_rebound_slope=decel_jump_min_rebound_slope,
-    )
-    if not base_events:
-        return _make_jerkiness_result(
-            metric_name,
-            method,
-            valid_sample_count,
-            0,
-            candidate_timestamps,
-            [],
-            start_timestamp,
-            end_timestamp,
-            parameters,
-        )
-
-    drive_torque_values, brake_torque_values = sample_torque_signals_to_axis(
-        session=session,
-        axis=axis,
-        start_timestamp=start_timestamp,
-        end_timestamp=end_timestamp,
-    )
-    events = _filter_events_by_torque_match(
-        axis=axis,
-        base_events=base_events,
-        acceleration_values=accel_values,
-        drive_torque_values=drive_torque_values,
-        brake_torque_values=brake_torque_values,
-        torque_pad_seconds=torque_pad_seconds,
-        short_acceleration_window_seconds=short_acceleration_window_seconds,
-        trend_acceleration_window_seconds=trend_acceleration_window_seconds,
-        torque_smoothing_window_seconds=torque_smoothing_window_seconds,
-        max_base_event_duration_seconds=max_base_event_duration_seconds,
-        peak_match_window_seconds=peak_match_window_seconds,
-        transient_pad_seconds=transient_pad_seconds,
-        min_positive_jerk_peak=min_positive_jerk_peak,
-        max_negative_jerk_peak=max_negative_jerk_peak,
-        min_abs_jerk_p95=min_abs_jerk_p95,
-        min_highpass_accel_rms=min_highpass_accel_rms,
-        min_highpass_accel_peak=min_highpass_accel_peak,
-        min_drive_torque_range=min_drive_torque_range,
-        min_brake_torque_range=min_brake_torque_range,
-        min_drive_rate_peak_near_positive_jerk=min_drive_rate_peak_near_positive_jerk,
-        min_brake_rate_peak_near_negative_jerk=min_brake_rate_peak_near_negative_jerk,
-        min_direction_samples=min_direction_samples,
-    )
     if excluded_scene_mask is not None:
-        events = exclude_special_scene_events(events, axis, excluded_scene_mask)
-    merged_event_mask = _events_to_mask(candidate_timestamps, events)
+        usable_length = min(usable_length, len(excluded_scene_mask))
+    axis = list(axis[:usable_length])
+    accel_values = [_safe_float(value) for value in accel_values[:usable_length]]
+    valid = list(valid_mask[:usable_length])
+    if excluded_scene_mask is not None:
+        valid = [bool(value) and not bool(excluded_scene_mask[i]) for i, value in enumerate(valid)]
+    events = acceleration_oscillation_events(axis, accel_values, valid)
+    candidate_count = len({i for event in events for i in range(event["start_index"], event["end_index"] + 1)})
     return _make_jerkiness_result(
-        metric_name,
-        method,
-        valid_sample_count,
-        sum(merged_event_mask),
-        candidate_timestamps,
-        events,
-        start_timestamp,
-        end_timestamp,
-        parameters,
+        metric_name, "stop_jerk_waveform", sum(valid), candidate_count, list(axis), events,
+        start_timestamp, end_timestamp,
+        {**JERK_PARAMETERS, **{key: value for key, value in STOP_JERK_DEFAULTS.items()
+         if key.startswith("actual_") or key in {"smooth_window_s", "jerk_fit_window_s", "control_max_gap_s"}}},
     )
 
 
@@ -1826,7 +1647,7 @@ def _empty_result(
 ) -> dict[str, object]:
     return {
         "metric_name": "acc_jerkiness",
-        "method": "torque_gated_oscillation_based_or_extended",
+        "method": "waveform_oscillation_based_or_extended",
         "event_count": 0,
         "valid_sample_count": valid_sample_count,
         "candidate_sample_count": candidate_sample_count,

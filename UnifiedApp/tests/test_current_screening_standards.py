@@ -84,6 +84,11 @@ class CurrentScreeningStandardsTests(unittest.TestCase):
                 expected_range = "2.5~4.5m" if profile == "J6B" and powertrain == "ICE" else "3~4m"
                 self.assertEqual(distance, expected_range)
                 for name, text in standards.items():
+                    if name in {"顿挫", "Override后顿挫", "进Override后顿挫", "起步顿挫"}:
+                        self.assertIn("0.3s", text)
+                        self.assertIn("0.75", text)
+                        self.assertNotIn("扭矩", text)
+                        continue
                     self.assertNotIn("场景", text)
                     self.assertNotIn("拟合", text)
                     self.assertNotIn("观察", text)

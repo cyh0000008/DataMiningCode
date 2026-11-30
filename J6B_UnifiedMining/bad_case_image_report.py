@@ -535,6 +535,8 @@ def draw_plot_header(draw: ImageDraw.ImageDraw, fonts: FontSet, case: CaseRow, w
 def evidence_markers(case: CaseRow) -> List[Tuple[str, float]]:
     labels = {
         "value_time_s": "判定值时刻",
+        "low_time_s": "加速度谷值",
+        "high_time_s": "加速度峰值",
         "accel_build_start_time_s": "加速度建立起点",
         "trigger_time_s": "功能激活",
         "acc_exit_time_s": "ACC退出",

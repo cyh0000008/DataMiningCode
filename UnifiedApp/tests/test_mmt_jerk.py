@@ -122,7 +122,8 @@ for name, function in (
     ("acc_heavy_braking_count", "count_acc_heavy_braking_events"),
 ):
     module = importlib.import_module("metrics.can.code." + name)
-    with patch.object(module, "sustained_jerk", wraps=sustained_jerk) as calculate:
+    detector = "acceleration_oscillation_events" if name == "acc_jerkiness" else "sustained_jerk"
+    with patch.object(module, detector, wraps=getattr(module, detector)) as calculate:
         result = getattr(module, function)(session)
         calculate.assert_called_once()
         np.testing.assert_allclose(calculate.call_args.args[0], t)
@@ -163,37 +164,15 @@ with tempfile.TemporaryDirectory() as folder:
         result = getattr(module, function)(real_session)
         assert result["parameters"]["jerk_regression_window_s"] == 0.3
 
-series = {
-    "axis": t.tolist(), "acceleration": a.tolist(),
-    "speed": [10] * len(t), "acc_active": [True] * len(t),
-    "pedal_override": [False] * len(t), "primary_end_seconds": float(t[-1]),
-    "valid_frame_count": len(t), "segment_start_ms": 0.0,
-}
-for name, function in (
-    ("acc_jerkiness", "count_topic_acc_jerkiness_events"),
-    ("acc_heavy_braking_count", "count_topic_acc_heavy_braking_events"),
-):
-    module = importlib.import_module("metrics.topic.code." + name)
-    with patch.object(module, "extract_topic_acc_series", return_value=series):
-        with patch.object(module, "sustained_jerk", wraps=sustained_jerk) as calculate:
-            result = getattr(module, function)([])
-            calculate.assert_called_once()
-            np.testing.assert_allclose(calculate.call_args.args[1], a)
-
-# Torque confirmation uses raw acceleration through the shared jerk algorithm,
-# while its separate high-pass and torque-rate filters stay unchanged.
+# The deleted Topic variants must not return via module discovery.
+for name in ("acc_jerkiness", "acc_heavy_braking_count"):
+    assert not (Path.cwd() / "metrics" / "topic" / "code" / (name + ".py")).exists()
 module = importlib.import_module("metrics.can.code.acc_jerkiness")
-import inspect
-parameters = inspect.signature(module.count_acc_jerkiness_events).parameters
-kwargs = {key: value.default for key, value in parameters.items()
-          if key in inspect.signature(module._filter_events_by_torque_match).parameters}
-with patch.object(module, "jerk_from_acceleration", wraps=jerk_from_acceleration) as calculate:
-    module._filter_events_by_torque_match(
-        axis=t.tolist(), base_events=[], acceleration_values=a.tolist(),
-        drive_torque_values=[0] * len(t), brake_torque_values=[0] * len(t), **kwargs,
-    )
-    calculate.assert_called_once()
-    np.testing.assert_allclose(calculate.call_args.args[1], a)
+assert not any("Trq" in signal for signal in module.REQUIRED_SIGNALS)
+with patch.object(module, "sample_torque_signals_to_axis", side_effect=AssertionError("legacy torque gate used")):
+    result = module.count_acc_jerkiness_events(session)
+assert result["method"] == "stop_jerk_waveform"
+
 ''')
 
 
