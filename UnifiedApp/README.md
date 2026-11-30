@@ -75,6 +75,18 @@ python main.py
 
 ## 参数说明
 
+### 制动接口
+
+J6B、MMT 和手动对比页均提供“制动接口”，默认 `Fx`，并保存到预设。
+`Fx` 运行原有指标；`Ax` 只运行“刹停顿挫”（CPI ≥30）及
+“制动跳变导致的实车加速度抖动”（MPI，沿用原准出标准 ≥500）。
+自动对比沿用挖掘任务的接口，对比报告在“动力形式”下方显示“制动接口”，
+仅展示所选接口适用的指标。旧预设没有接口字段时使用 `Fx`。
+同车型 Base/Target 使用同一接口；旧报告没有动力形式或接口表头时，
+仍按所选动力形式和接口读取指标。旧报告缺少某项结果时显示缺失，
+Target 结果继续独立判断准出。命令行配置字段为 `brake_interface`，
+对比命令参数为 `--brake-interface Fx` 或 `--brake-interface Ax`。
+
 ### J6B 挖掘
 
 对应 [J6B_UnifiedMining/DataMining.py](../J6B_UnifiedMining/DataMining.py)，

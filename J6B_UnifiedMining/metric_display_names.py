@@ -4,6 +4,8 @@ import warnings
 
 
 METRIC_DISPLAY_NAMES = {
+    "acc_brake_rapid_toggle_decel_jump_count": "制动跳变导致的实车加速度抖动",
+    "stop_jerk": "刹停顿挫",
     "stop2go_max_acc": "起步最大加速度",
     "stop2go_max_jerk": "起步最大jerk",
     "stop2go_start_time": "初段建立时间",
@@ -38,8 +40,7 @@ METRIC_DISPLAY_NAMES = {
 
 
 def is_retired_metric(metric_name: str) -> bool:
-    return (metric_name.startswith(("acc_exit_after_", "driving_uninterfered_accel_"))
-            or metric_name == "acc_brake_rapid_toggle_decel_jump_count")
+    return (metric_name.startswith(("acc_exit_after_", "driving_uninterfered_accel_")))
 
 
 def metric_display_name(metric_name: str) -> str:

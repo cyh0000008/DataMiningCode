@@ -67,6 +67,9 @@ class MMTForm(QWidget):
         self.powertrain_combo.addItems(POWERTRAIN_TYPES)
         self.powertrain_combo.setCurrentText("PHEV")
         form.addRow("动力形式：", self.powertrain_combo)
+        self.brake_interface_combo = QComboBox()
+        self.brake_interface_combo.addItems(["Fx", "Ax"])
+        form.addRow("制动接口：", self.brake_interface_combo)
 
         template_row = QHBoxLayout()
         self.template_edit = QLineEdit(str(self._default_template_path()))
@@ -225,6 +228,7 @@ class MMTForm(QWidget):
         return MMTJobSpec(
             task_name=self.task_name_edit.text(),
             powertrain_type=self.powertrain_combo.currentText(),
+            brake_interface=self.brake_interface_combo.currentText(),
             template_config_path=self.template_edit.text().strip(),
             source_path=self.source_path_edit.text().strip(),
             query_date=self.query_date_edit.text().strip(),
@@ -249,6 +253,7 @@ class MMTForm(QWidget):
 
     def _apply_spec(self, spec: MMTJobSpec) -> None:
         self.task_name_edit.setText(spec.task_name)
+        self.brake_interface_combo.setCurrentText(spec.brake_interface)
         powertrain_index = self.powertrain_combo.findText(spec.powertrain_type)
         if powertrain_index >= 0:
             self.powertrain_combo.setCurrentIndex(powertrain_index)

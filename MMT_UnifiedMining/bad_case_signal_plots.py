@@ -205,6 +205,23 @@ def topic_series(frames: list[dict], origin: float, metric_module=None) -> tuple
                                  np.asarray(exclusion_mask(axis, list(road_samples.items())), dtype=float)))
     else:
         missing.append("/mla/egopose.acceleration.acceleration_local.az")
+    if metric_module is not None and Path(metric_module.__file__).stem == "stop_jerk":
+        for source, keys in (
+            ("control", (("acc_ego_real", "m/s2"), ("acc_ref", "m/s2"))),
+            ("chassis", (("vehicle_speed_average", "m/s"), ("stationary", "state"), ("throttle_override", "state"))),
+        ):
+            for key, unit in keys:
+                samples = {row["timestamp_ms"]: numeric(row.get(key))
+                           for frame in frames for row in frame.get("_stop_jerk_sources", {}).get(source, [])}
+                axis = np.asarray(sorted(samples), dtype=float)
+                values = np.asarray([samples[t] for t in axis])
+                if np.any(np.isfinite(values)):
+                    series.append(PlotSeries("Stop jerk original samples: " + key, unit, axis / 1000 - origin, values))
+                    if key == "acc_ego_real" and np.all(np.isfinite(values)):
+                        series.append(PlotSeries("Stop jerk actual jerk", "m/s3", axis / 1000 - origin,
+                                                 jerk_from_acceleration(axis / 1000, values)))
+                else:
+                    missing.append("Stop jerk original samples: " + key)
     return series, missing
 
 

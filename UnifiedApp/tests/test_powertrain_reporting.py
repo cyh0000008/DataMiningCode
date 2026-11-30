@@ -186,21 +186,23 @@ assert bad == (0 if powertrain == "ICE" else 1), (powertrain, bad)
                 report = generated["Sheet1"]
                 self.assertEqual(report["A1"].value, "车型")
                 self.assertEqual(report["A2"].value, "动力形式")
-                self.assertEqual(report["A3"].value, "日期")
-                self.assertEqual(report["A4"].value, "软件版本")
+                self.assertEqual(report["A3"].value, "制动接口")
+                self.assertEqual(report["E3"].value, "Fx")
+                self.assertEqual(report["A4"].value, "日期")
+                self.assertEqual(report["A5"].value, "软件版本")
                 self.assertEqual(report["E2"].value, powertrain)
                 self.assertEqual(report["G2"].value, powertrain)
-                self.assertEqual(report["G3"].value, "20261026")
-                self.assertEqual(report["G4"].value, "V1.0")
-                self.assertIn(powertrain, report["D6"].comment.text)
-                self.assertEqual(report["I6"].value, "Base准出标准")
-                self.assertEqual(report["J6"].value, "Base准出结论")
-                self.assertEqual(report["K6"].value, "Target准出标准")
-                self.assertEqual(report["L6"].value, "Target准出结论")
-                self.assertEqual(report["I8"].value, "CPI ≥30")
-                self.assertEqual(report["J8"].value, "数据缺失或无效，无法判定")
-                self.assertEqual(report["K8"].value, "CPI ≥30")
-                self.assertEqual(report["L8"].value, "可准出")
+                self.assertEqual(report["G4"].value, "20261026")
+                self.assertEqual(report["G5"].value, "V1.0")
+                self.assertIn(powertrain, report["D7"].comment.text)
+                self.assertEqual(report["I7"].value, "Base准出标准")
+                self.assertEqual(report["J7"].value, "Base准出结论")
+                self.assertEqual(report["K7"].value, "Target准出标准")
+                self.assertEqual(report["L7"].value, "Target准出结论")
+                self.assertEqual(report["I9"].value, "CPI ≥30")
+                self.assertEqual(report["J9"].value, "数据缺失或无效，无法判定")
+                self.assertEqual(report["K9"].value, "CPI ≥30")
+                self.assertEqual(report["L9"].value, "可准出")
                 for merged in ("A2:D2", "E2:F2", "G2:H2"):
                     self.assertIn(merged, report.merged_cells)
                 for merged in template["Sheet1"].merged_cells.ranges:
@@ -208,10 +210,10 @@ assert bad == (0 if powertrain == "ICE" else 1), (powertrain, bad)
                         continue
                     shifted = copy(merged)
                     if shifted.min_row >= 2:
-                        shifted.shift(row_shift=1)
+                        shifted.shift(row_shift=2)
                     self.assertIn(str(shifted), report.merged_cells)
                 checked = 0
-                for row in range(6, template["Sheet1"].max_row + 1):
+                for row in range(6, template["Sheet1"].max_row + 2):
                     original = template["Sheet1"].cell(row, 4).value
                     if not isinstance(original, str):
                         continue
@@ -221,14 +223,14 @@ assert bad == (0 if powertrain == "ICE" else 1), (powertrain, bad)
                     ]
                     if selected:
                         self.assertEqual(
-                            report.cell(row + 1, 4).value,
+                            report.cell(row + 2, 4).value,
                             selected[0].split("：", 1)[1].lstrip(),
                         )
                         checked += 1
                         if "1.5~2.5" in selected[0]:
                             self.assertNotIn("报告事件均值", selected[0])
-                            if "0-30" in str(report.cell(row + 1, 2).value):
-                                self.assertEqual(report.cell(row + 1, 8).value, "2.5(5/2)")
+                            if "0-30" in str(report.cell(row + 2, 2).value):
+                                self.assertEqual(report.cell(row + 2, 8).value, "2.5(5/2)")
                 self.assertGreater(checked, 20)
                 expected_jerk = {
                     ("J6B", "PHEV"): "<=4m/s3",
@@ -239,7 +241,7 @@ assert bad == (0 if powertrain == "ICE" else 1), (powertrain, bad)
                     ("MMT", "ICE"): "<=4m/s3",
                 }
                 self.assertEqual(
-                    report["D8"].value,
+                    report["D9"].value,
                     expected_jerk[profile, powertrain],
                 )
                 groups = find_comparison_date_groups(report)

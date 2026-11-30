@@ -89,6 +89,7 @@ class CompareKpiApp:
         self.root.minsize(820, 620)
 
         self.profile = StringVar(value=REPORT_PROFILE_MMT)
+        self.brake_interface = StringVar(value="Fx")
         self.powertrain_type = StringVar(value=DEFAULT_POWERTRAIN_TYPE)
         self.base_path = StringVar(value="")
         self.target_path = StringVar(value=str(app_dir() / "target" / REPORT_PROFILE_MMT))
@@ -142,11 +143,14 @@ class CompareKpiApp:
         ttk.Label(config, text="固定输出路径").grid(row=0, column=2, sticky="w")
         ttk.Label(config, text=str(output_dir())).grid(row=0, column=3, columnspan=2, sticky="w", padx=(8, 0))
 
-        ttk.Label(config, text="输出文件名").grid(row=2, column=0, sticky="w", pady=(10, 0))
+        ttk.Label(config, text="制动接口").grid(row=2, column=0, sticky="w", pady=(10, 0))
+        ttk.Combobox(config, textvariable=self.brake_interface, values=("Fx", "Ax"), state="readonly", width=12).grid(row=2, column=1, sticky="w", padx=(8,24))
+
+        ttk.Label(config, text="输出文件名").grid(row=4, column=0, sticky="w", pady=(10, 0))
         ttk.Entry(config, textvariable=self.output_name).grid(
-            row=2, column=1, columnspan=3, sticky="ew", padx=(8, 8), pady=(10, 0)
+            row=4, column=1, columnspan=3, sticky="ew", padx=(8, 8), pady=(10, 0)
         )
-        ttk.Label(config, text="留空则自动命名").grid(row=2, column=4, sticky="w", pady=(10, 0))
+        ttk.Label(config, text="留空则自动命名").grid(row=4, column=4, sticky="w", pady=(10, 0))
 
         ttk.Checkbutton(config, text="生成信号对照表", variable=self.include_details).grid(
             row=3, column=1, sticky="w", padx=(8, 0), pady=(10, 0)
@@ -266,6 +270,7 @@ class CompareKpiApp:
             "include_details": bool(self.include_details.get()),
             "report_profile": profile,
             "powertrain_type": self.powertrain_type.get().strip(),
+            "brake_interface": self.brake_interface.get(),
         }
 
     def _run_generate(self, options: dict[str, object]) -> None:

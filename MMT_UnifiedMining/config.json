@@ -2,6 +2,7 @@
   "source_path": "/mnt/nas/L2pp_MBOX/PL061026",
   "query_date": "20260722-20260723",
   "query_software": "",
+  "brake_interface": "Fx",
   "powertrain_type": "PHEV",
   "max_depth": 4,
   "suffix": "_done",

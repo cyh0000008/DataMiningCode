@@ -134,6 +134,7 @@ class JobManager(QObject):
             JOB_KIND_J6B, title, spec.auto_compare, spec.compare_base_path,
             spec.compare_details_sheet, compare_python, compare_dir,
             powertrain_type=spec.powertrain_type,
+            brake_interface=spec.brake_interface,
         )
         report_archive = self._build_report_archive(
             spec.raw_report_archive_dir,
@@ -175,6 +176,7 @@ class JobManager(QObject):
             JOB_KIND_MMT, title, auto_compare, spec.compare_base_path,
             spec.compare_details_sheet, compare_python, compare_dir,
             powertrain_type=spec.powertrain_type,
+            brake_interface=spec.brake_interface,
         )
         report_archive = None if spec.dry_run else self._build_report_archive(
             spec.raw_report_archive_dir,
@@ -202,6 +204,8 @@ class JobManager(QObject):
             str(compare_dir),
             "--report-profile",
             spec.report_profile,
+            "--brake-interface",
+            spec.brake_interface,
             "--powertrain-type",
             powertrain_type,
         ]
@@ -265,6 +269,7 @@ class JobManager(QObject):
         base_version: str = "",
         target_version: str = "",
         powertrain_type: str = "PHEV",
+        brake_interface: str = "Fx",
     ) -> Optional[Dict[str, Any]]:
         if not auto_compare or compare_dir is None:
             return None
@@ -272,6 +277,7 @@ class JobManager(QObject):
             task_name=f"对比报告（自动）- {source_title}",
             report_profile=_COMPARE_PROFILE_BY_KIND.get(kind, "J6B"),
             powertrain_type=normalize_powertrain_type(powertrain_type),
+            brake_interface=brake_interface,
             base_path=compare_base_path,
             target_path="",  # 挖掘任务成功后从其输出中捕获报告路径再填入
             details_sheet=compare_details_sheet,

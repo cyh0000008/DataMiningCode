@@ -16,6 +16,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from mining_common.brake_interface import normalize_brake_interface, metric_matches_interface
 from powertrain_utils import normalize_powertrain_type
 from metric_display_names import is_retired_metric, metric_display_name
 
@@ -106,6 +108,7 @@ class PipelineConfig:
     func_folder_path: Path
     output_dir: Path
     powertrain_type: str
+    brake_interface: str = "Fx"
     file_pattern: str = "*.h5"
     preprocess_signals: list[str] = field(default_factory=list)
     default_metric_category: str = METRIC_CATEGORY_CPI
@@ -325,6 +328,7 @@ def load_config(config_file_path: str | Path) -> UnifiedConfig:
         raise ValueError("bad_case_signal_plots must be a boolean")
 
     output_dir = resolve_path(raw["output_dir"], base_dir)
+    raw["brake_interface"] = normalize_brake_interface(raw.get("brake_interface", "Fx"))
     raw["powertrain_type"] = powertrain_type
     pipeline_configs = parse_pipeline_configs(raw["pipelines"], raw, base_dir, output_dir)
     enabled_pipelines = [pipeline for pipeline in pipeline_configs if pipeline.enabled]
@@ -391,6 +395,7 @@ def parse_pipeline_configs(
                 func_folder_path=resolve_path(item["func_folder_path"], base_dir),
                 output_dir=pipeline_output_dir,
                 powertrain_type=str(root_config["powertrain_type"]),
+                brake_interface=root_config["brake_interface"],
                 file_pattern=str(item.get("file_pattern", root_config.get("file_pattern", "*.h5"))),
                 preprocess_signals=list(item.get("preprocess_signals", [])),
                 default_metric_category=str(item.get("default_metric_category", default_category)).upper(),
@@ -512,6 +517,8 @@ def load_metric_modules(pipeline: PipelineConfig) -> list[MetricModule]:
         if path.name.startswith("__") or path.name.endswith("_scene.py"):
             continue
 
+        if not metric_matches_interface(path.stem, pipeline.brake_interface):
+            continue
         module_name = f"unified_{pipeline.name}_{index}_{path.stem}"
         success, module_obj, message = load_single_metric_module(path, module_name)
         if not success or module_obj is None:
@@ -1008,6 +1015,7 @@ def run_all(
         bad_case_config_path = Path(__file__).resolve().parent / "bad_case_extract.json"
     bad_case_extract_config = load_bad_case_extract_config(bad_case_config_path)
     print(f"当前动力形式: {config.pipelines[0].powertrain_type}")
+    print(f"当前制动接口: {config.pipelines[0].brake_interface}")
 
     metrics_by_pipeline: dict[str, list[MetricModule]] = {}
     metric_category_map: dict[str, str] = {}

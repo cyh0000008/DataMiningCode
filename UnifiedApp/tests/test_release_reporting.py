@@ -37,7 +37,7 @@ class ReleaseReportingTests(unittest.TestCase):
             remove_retired_metric_rows(ws, profile)
             self.assertEqual(
                 [ws.cell(row, 2).value for row in range(6, ws.max_row + 1)],
-                ["重制动", "顿挫"] if profile == "MMT" else ["重制动", "点刹", "顿挫"],
+                ["重制动", "制动跳变导致的实车加速度抖动", "顿挫"] if profile == "MMT" else ["重制动", "制动跳变导致的实车加速度抖动", "点刹", "顿挫"],
             )
             self.assertEqual(ws.cell(6, 3).value, "MPI")
             self.assertIn(f"C6:C{ws.max_row}", {str(area) for area in ws.merged_cells.ranges})
@@ -48,7 +48,6 @@ class ReleaseReportingTests(unittest.TestCase):
 
     def test_old_reports_and_templates_do_not_restore_retired_metrics(self):
         retired = {
-            "acc_brake_rapid_toggle_decel_jump_count": "制动跳变导致的实车加速度抖动",
             "apa_gear_switch_jerkiness": "泊车换挡顿挫",
             "apa_jerkiness": "泊车顿挫",
             "apa_lost_arbitration": "泊车断握手",
@@ -158,6 +157,8 @@ print("Loaded metrics:", len(names))
                     thresholds = POWERTRAIN_RELEASE_THRESHOLDS[powertrain][profile]
                     expected_table = dict(zip(names, expected[profile]))
                     expected_table["点刹"] = 80
+                    expected_table["刹停顿挫"] = 30
+                    expected_table["制动跳变导致的实车加速度抖动"] = 500
                     if profile == "MMT":
                         expected_table.update({
                             "红灯刹停距停止线距离": 30, "红灯刹停舒适性": 10,
@@ -291,14 +292,14 @@ print("Loaded metrics:", len(names))
                         ws = wb["Sheet1"]
                         self.assertEqual(ws.max_column, 12)
                         for col, label in (
-                            ("I6", "Base准出标准"), ("J6", "Base准出结论"),
-                            ("K6", "Target准出标准"), ("L6", "Target准出结论"),
+                            ("I7", "Base准出标准"), ("J7", "Base准出结论"),
+                            ("K7", "Target准出标准"), ("L7", "Target准出结论"),
                         ):
                             self.assertEqual(ws[col].value, label)
                         self.assertEqual(ws["E2"].value, powertrain)
                         self.assertEqual(ws["G2"].value, powertrain)
                         self.assertEqual(len(find_comparison_date_groups(ws)), 2)
-                        rows = {ws.cell(r, 2).value: r for r in range(7, ws.max_row + 1)}
+                        rows = {ws.cell(r, 2).value: r for r in range(8, ws.max_row + 1) if not ws.row_dimensions[r].hidden}
                         for metric, col, color in (
                             ("跟车刹停舒适性", 8, "FFF2CC"),
                             ("重制动", 7, "C6EFCE"),

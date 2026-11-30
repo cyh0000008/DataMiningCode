@@ -65,6 +65,9 @@ class CompareForm(QWidget):
         self.powertrain_combo.addItems(POWERTRAIN_TYPES)
         self.powertrain_combo.setCurrentText("PHEV")
         form.addRow("动力形式：", self.powertrain_combo)
+        self.brake_interface_combo = QComboBox()
+        self.brake_interface_combo.addItems(["Fx", "Ax"])
+        form.addRow("制动接口：", self.brake_interface_combo)
 
         base_row = QHBoxLayout()
         self.base_path_edit = QLineEdit()
@@ -150,6 +153,7 @@ class CompareForm(QWidget):
             task_name=self.task_name_edit.text(),
             report_profile=self.profile_combo.currentText(),
             powertrain_type=self.powertrain_combo.currentText(),
+            brake_interface=self.brake_interface_combo.currentText(),
             base_path=self.base_path_edit.text().strip(),
             target_path=self.target_path_edit.text().strip(),
             template_path=self.template_path_edit.text().strip(),
@@ -159,6 +163,7 @@ class CompareForm(QWidget):
 
     def _apply_spec(self, spec: CompareJobSpec) -> None:
         self.task_name_edit.setText(spec.task_name)
+        self.brake_interface_combo.setCurrentText(spec.brake_interface)
         powertrain_index = self.powertrain_combo.findText(spec.powertrain_type)
         if powertrain_index >= 0:
             self.powertrain_combo.setCurrentIndex(powertrain_index)

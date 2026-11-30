@@ -53,6 +53,7 @@ def prepare_j6b_config(template_path: Path, spec: J6BJobSpec) -> Path:
     template_dir = template_path.parent
     data = _load_template(template_path)
 
+    data["brake_interface"] = spec.brake_interface
     data["powertrain_type"] = normalize_powertrain_type(spec.powertrain_type)
     data["bad_case_signal_plots"] = spec.bad_case_signal_plots
     data["lcc_sync_check"] = spec.lcc_sync_check
@@ -89,6 +90,7 @@ def prepare_mmt_config(template_path: Path, spec: MMTJobSpec) -> Path:
     template_dir = template_path.parent
     data = _load_template(template_path)
 
+    data["brake_interface"] = spec.brake_interface
     data["powertrain_type"] = normalize_powertrain_type(spec.powertrain_type)
     data["bad_case_signal_plots"] = spec.bad_case_signal_plots
     if spec.source_path.strip():

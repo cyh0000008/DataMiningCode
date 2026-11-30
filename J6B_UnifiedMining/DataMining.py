@@ -11,6 +11,8 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from bad_case_report import write_bad_case_report
 from metric_utils import BaseMetric, metric_required_fields
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from mining_common.brake_interface import normalize_brake_interface, metric_matches_interface
 from powertrain_utils import normalize_powertrain_type
 from reporting import StreamingReportWriter
 from signal_preprocessor import (
@@ -65,6 +67,7 @@ def main(argv: List[str]) -> int:
         )
 
     print("Loaded %d metric filters" % len(metrics))
+    print("Brake interface: %s" % normalize_brake_interface(config.get("brake_interface", "Fx")))
     print("Metric signal scope: %s" % metric_signal_scope)
     print("Scanning input path(s): %s" % ", ".join(str(path) for path in input_paths))
     print("Found %d H5 file(s) in date filter %s" % (len(h5_files), date_label))
@@ -411,6 +414,8 @@ def load_metrics(
         if file_path.name.startswith("_"):
             continue
         metric_name = file_path.stem
+        if not metric_matches_interface(metric_name, (config or {}).get("brake_interface", "Fx")):
+            continue
         if enabled_set is not None and metric_name not in enabled_set:
             continue
         module = import_module_from_path(file_path)

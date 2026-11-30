@@ -13,6 +13,15 @@ JOB_KIND_J6B = "j6b"
 JOB_KIND_MMT = "mmt"
 JOB_KIND_COMPARE = "compare"
 JOB_KIND_LCC_SYNC = "lcc_sync"
+BRAKE_INTERFACES = ("Fx", "Ax")
+
+def normalize_brake_interface(value):
+    text = str(value).strip().lower()
+    if text not in {"fx", "ax"}:
+        raise ValueError("制动接口必须为 Fx 或 Ax")
+    return "Fx" if text == "fx" else "Ax"
+
+
 POWERTRAIN_TYPES = ("ICE", "PHEV", "BEV", "EREV")
 
 
@@ -41,6 +50,7 @@ def _from_dict(cls, data: Dict[str, Any]):
     defaults = cls()
     known = {f: data.get(f, getattr(defaults, f)) for f in cls.__dataclass_fields__}
     known["powertrain_type"] = normalize_powertrain_type(known["powertrain_type"])
+    known["brake_interface"] = normalize_brake_interface(known["brake_interface"])
     return cls(**known)
 
 
@@ -59,6 +69,7 @@ def validate_job_spec(spec: "J6BJobSpec | MMTJobSpec", *, require_complete: bool
             valid = isinstance(value, str)
         if not valid:
             raise ValueError(f"参数 {name} 类型不正确")
+    normalize_brake_interface(spec.brake_interface)
     normalize_powertrain_type(spec.powertrain_type)
     report_name = spec.report_name if isinstance(spec, J6BJobSpec) else spec.report_prefix
     if re.search(r'[<>:"/\\|?*\x00-\x1f]', report_name):
@@ -105,6 +116,7 @@ def validate_job_spec(spec: "J6BJobSpec | MMTJobSpec", *, require_complete: bool
 class J6BJobSpec:
     vehicle: str = ""
     software_version: str = ""
+    brake_interface: str = "Fx"
     powertrain_type: str = "ICE"
     task_name: str = ""
     template_config_path: str = ""
@@ -139,6 +151,7 @@ class J6BJobSpec:
 class MMTJobSpec:
     vehicle: str = ""
     software_version: str = ""
+    brake_interface: str = "Fx"
     powertrain_type: str = "PHEV"
     task_name: str = ""
     template_config_path: str = ""
@@ -178,6 +191,7 @@ class MMTJobSpec:
 class CompareJobSpec:
     task_name: str = ""
     report_profile: str = "J6B"
+    brake_interface: str = "Fx"
     powertrain_type: str = "PHEV"
     base_path: str = ""
     target_path: str = ""

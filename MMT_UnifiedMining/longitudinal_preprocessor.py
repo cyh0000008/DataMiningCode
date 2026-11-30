@@ -1480,6 +1480,11 @@ def process_comprehensive_frames(bag_path) -> List[Dict]:
 
     from road_excitation import mark_road_excitation
     mark_road_excitation(comprehensive_frames, bag_path)
+    if comprehensive_frames:
+        comprehensive_frames[0]["_stop_jerk_sources"] = {
+            "control": msd_control_paragraphs, "chassis": chassis_paragraphs,
+            "unp": unp_paragraphs,
+        }
     return comprehensive_frames
 
 

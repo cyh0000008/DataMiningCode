@@ -37,6 +37,9 @@ from copy import copy
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from mining_common.brake_interface import normalize_brake_interface, metric_matches_interface
 from typing import Any
 
 from openpyxl import Workbook, load_workbook
@@ -76,6 +79,8 @@ HEADER_FONT = Font(name=REPORT_FONT_NAME, bold=True, color="FFFFFF")
 # 中文指标名 -> (legacy 结果文件类型, 英文指标名, 填入模板的指标类型列)
 # unified 格式会忽略 legacy 类型，只按英文指标名 + MPI/CPI 查找。
 SIGNAL_MAP: dict[str, tuple[str, str, str]] = {
+    "制动跳变导致的实车加速度抖动": ("can", "acc_brake_rapid_toggle_decel_jump_count", "MPI"),
+    "刹停顿挫": ("topic", "stop_jerk", "CPI"),
     "起步最大加速度": ("topic", "stop2go_max_acc", "CPI"),
     "起步最大jerk": ("topic", "stop2go_max_jerk", "CPI"),
     "初段建立时间": ("topic", "stop2go_start_time", "CPI"),
@@ -125,6 +130,8 @@ DEFAULT_POWERTRAIN_TYPE = POWERTRAIN_PHEV
 
 RELEASE_THRESHOLDS = {
     REPORT_PROFILE_J6B: {
+        "刹停顿挫": 30,
+        "制动跳变导致的实车加速度抖动": 500,
         "起步最大加速度": 30,
         "起步最大jerk": 30,
         "初段建立时间": 30,
@@ -155,6 +162,8 @@ RELEASE_THRESHOLDS = {
         "起步顿挫": 320,
     },
     REPORT_PROFILE_MMT: {
+        "刹停顿挫": 30,
+        "制动跳变导致的实车加速度抖动": 500,
         "起步最大加速度": 30,
         "起步最大jerk": 30,
         "初段建立时间": 30,
@@ -214,6 +223,8 @@ RELEASE_FONT_COLORS = {
 # J6B 保留当前 J6B 配置需要的指标；MMT 使用完整模板。
 J6B_METRIC_NAMES = frozenset(
     {
+        "刹停顿挫",
+        "制动跳变导致的实车加速度抖动",
         "起步最大加速度",
         "起步最大jerk",
         "初段建立时间",
@@ -253,6 +264,8 @@ PROFILE_SIGNAL_MAP_OVERRIDES: dict[str, dict[str, tuple[str, str, str]]] = {
 
 
 METRIC_STANDARDS: dict[str, str] = {
+    "制动跳变导致的实车加速度抖动": "ACC active且无override；AutoBrake 2→1→2，中间态≤0.10s，随后1s加速度极差>2.0m/s²",
+    "刹停顿挫": "刹停前最多8s；实际加速度0.3s平滑及0.3s拟合jerk；稳定换向各≥3点且|jerk|>0.8；候选>0.5~4s；1s内峰谷差≥0.75m/s²；转折两侧0.45s内各变化≥0.30m/s²",
     "起步最大加速度": "1.0~3.0m/s2",
     "起步最大jerk": "<=3.5m/s3",
     "初段建立时间": "达到3.33m/s所需时间：1.0~3.5s",
@@ -841,7 +854,9 @@ def parse_metric_parenthetical(value: Any) -> tuple[float | None, float | None]:
 
 
 def find_comparison_date_groups(ws) -> list[dict[str, Any]]:
-    header_offset = 1 if normalize(ws["A2"].value) == "动力形式" else 0
+    header_offset = 0
+    while normalize(ws.cell(2 + header_offset, 1).value) in {"动力形式", "制动接口"}:
+        header_offset += 1
     groups: list[dict[str, Any]] = []
     for col in range(1, max(1, ws.max_column)):
         mpi_label = normalize(ws.cell(4 + header_offset, col).value).upper()
@@ -1508,7 +1523,7 @@ def write_top_headers(ws, base_info: ResultFile, target_info: ResultFile) -> Non
     ws["G3"] = target_info.version
 
 
-def insert_powertrain_header(ws, powertrain_type: str) -> None:
+def insert_powertrain_header(ws, powertrain_type: str, label: str = "动力形式") -> None:
     # Insert after metric processing so legacy template row coordinates stay valid.
     merged_ranges = [copy(merged_range) for merged_range in ws.merged_cells.ranges]
     for merged_range in merged_ranges:
@@ -1535,7 +1550,7 @@ def insert_powertrain_header(ws, powertrain_type: str) -> None:
     ws.merge_cells("A2:D2")
     ws.merge_cells("E2:F2")
     ws.merge_cells("G2:H2")
-    ws["A2"] = "动力形式"
+    ws["A2"] = label
     ws["E2"] = powertrain_type
     ws["G2"] = powertrain_type
     ws.row_dimensions[2].height = ws.row_dimensions[1].height
@@ -1543,7 +1558,6 @@ def insert_powertrain_header(ws, powertrain_type: str) -> None:
 
 def remove_retired_metric_rows(ws, report_profile: str) -> None:
     retired = {
-        "制动跳变导致的实车加速度抖动",
         "ABS触发关联ACC退出", "TCS触发关联ACC退出", "VSE触发关联ACC退出",
     }
     retired.update(
@@ -1750,6 +1764,29 @@ def choose_report_profile(value: str | None) -> str:
     return REPORT_PROFILE_MMT
 
 
+def ensure_brake_jump_row(ws):
+    name = "制动跳变导致的实车加速度抖动"
+    if any(normalize(ws.cell(r, 2).value) == name for r in range(1, ws.max_row + 1)):
+        return
+    row = max(r for r in range(1, ws.max_row + 1) if ws.cell(r, 2).value) + 1
+    for col in range(1, max(ws.max_column, 8) + 1):
+        copy_cell_style(ws.cell(row - 1, col), ws.cell(row, col))
+    ws.cell(row, 2, name)
+    ws.cell(row, 3, "行车")
+    ws.cell(row, 4, METRIC_STANDARDS[name])
+
+
+def ensure_stop_jerk_row(ws):
+    if any(normalize(ws.cell(row, 2).value) == "刹停顿挫" for row in range(1, ws.max_row + 1)):
+        return
+    row = max(row for row in range(1, ws.max_row + 1) if ws.cell(row, 2).value) + 1
+    for col in range(1, max(ws.max_column, 8) + 1):
+        copy_cell_style(ws.cell(row - 1, col), ws.cell(row, col))
+    ws.cell(row, 2, "刹停顿挫")
+    ws.cell(row, 3, "行车")
+    ws.cell(row, 4, METRIC_STANDARDS["刹停顿挫"])
+
+
 def choose_powertrain_type(value: str | None) -> str:
     if value:
         return normalize_powertrain_type(value)
@@ -1867,8 +1904,10 @@ def build_report(
     base_source_date: str | None = None,
     target_source_date: str | None = None,
     powertrain_type: str = DEFAULT_POWERTRAIN_TYPE,
+    brake_interface: str = "Fx",
 ) -> Path:
     powertrain_type = normalize_powertrain_type(powertrain_type)
+    brake_interface = normalize_brake_interface(brake_interface)
     base_input_path = base_path or default_side_input_path(root, "base", report_profile)
     target_input_path = target_path or default_side_input_path(root, "target", report_profile)
     base_reports = find_side_reports(root, "base", base_input_path, required=False)
@@ -1907,11 +1946,18 @@ def build_report(
         raise ValueError(f"模板中未找到 {SUMMARY_SHEET}")
     ws = wb[SUMMARY_SHEET]
 
+    ensure_stop_jerk_row(ws)
+    ensure_brake_jump_row(ws)
     remove_retired_metric_rows(ws, report_profile)
     write_top_headers(ws, base_info, target_info)
     hidden_rows = hide_unmapped_template_rows(
         ws, report_profile, metric_filter_for_profile(report_profile)
     )
+    for row in range(1, ws.max_row + 1):
+        mapping = resolve_signal_mapping(normalize(ws.cell(row, 2).value), report_profile)
+        if mapping and not metric_matches_interface(mapping[1], brake_interface):
+            ws.row_dimensions[row].hidden = True
+            hidden_rows.add(row)
     apply_metric_standards(ws, report_profile, powertrain_type)
     write_release_columns(ws)
     release_thresholds = POWERTRAIN_RELEASE_THRESHOLDS[powertrain_type][report_profile]
@@ -1973,7 +2019,7 @@ def build_report(
         mapping_rows.append(
             [
                 sequence,
-                row + 1,
+                row + 2,
                 kind,
                 cn_name,
                 english_name,
@@ -2013,6 +2059,7 @@ def build_report(
     apply_workbook_format(wb)
     for cell, status in release_cells:
         set_font_name(cell, color=RELEASE_FONT_COLORS[status])
+    insert_powertrain_header(ws, brake_interface, "制动接口")
     insert_powertrain_header(ws, powertrain_type)
     ws.print_area = f"A1:L{ws.max_row}"
     wb.save(output)
@@ -2054,6 +2101,7 @@ def main() -> None:
         default=None,
         help="动力形式：ICE、PHEV、BEV 或 EREV；不传时交互选择",
     )
+    parser.add_argument("--brake-interface", choices=("Fx", "Ax"), default="Fx", help="制动接口，默认Fx")
     parser.add_argument("--details-sheet", action="store_true", help="保留“信号对照表”明细 sheet")
     parser.add_argument("--base-vehicle", default=None, help="覆盖 base 表头车型")
     parser.add_argument("--target-vehicle", default=None, help="覆盖 target 表头车型")
@@ -2097,6 +2145,7 @@ def main() -> None:
         args.details_sheet,
         report_profile,
         powertrain_type=powertrain_type,
+        brake_interface=args.brake_interface,
         base_vehicle=args.base_vehicle,
         target_vehicle=args.target_vehicle,
         base_date=args.base_date,

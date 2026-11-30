@@ -18,7 +18,7 @@ from .paths import load_settings
 
 
 COMMON_FIELDS = {
-    "车型": "vehicle", "报告软件版本": "software_version", "动力形式": "powertrain_type",
+    "车型": "vehicle", "报告软件版本": "software_version", "制动接口": "brake_interface", "动力形式": "powertrain_type",
     "任务名称": "task_name", "输出目录": "output_dir", "自动对比": "auto_compare",
     "基线报告": "compare_base_path", "对比详情": "compare_details_sheet",
     "原始报告保存目录": "raw_report_archive_dir",

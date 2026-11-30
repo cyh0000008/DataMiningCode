@@ -68,6 +68,9 @@ class J6BForm(QWidget):
         self.powertrain_combo.addItems(POWERTRAIN_TYPES)
         self.powertrain_combo.setCurrentText("ICE")
         form.addRow("动力形式：", self.powertrain_combo)
+        self.brake_interface_combo = QComboBox()
+        self.brake_interface_combo.addItems(["Fx", "Ax"])
+        form.addRow("制动接口：", self.brake_interface_combo)
 
         template_row = QHBoxLayout()
         self.template_edit = QLineEdit(str(self._default_template_path()))
@@ -211,6 +214,7 @@ class J6BForm(QWidget):
         return J6BJobSpec(
             task_name=self.task_name_edit.text(),
             powertrain_type=self.powertrain_combo.currentText(),
+            brake_interface=self.brake_interface_combo.currentText(),
             template_config_path=self.template_edit.text().strip(),
             input_paths=input_paths,
             date_range=self.date_range_edit.text().strip(),
@@ -230,6 +234,7 @@ class J6BForm(QWidget):
 
     def _apply_spec(self, spec: J6BJobSpec) -> None:
         self.task_name_edit.setText(spec.task_name)
+        self.brake_interface_combo.setCurrentText(spec.brake_interface)
         powertrain_index = self.powertrain_combo.findText(spec.powertrain_type)
         if powertrain_index >= 0:
             self.powertrain_combo.setCurrentIndex(powertrain_index)
