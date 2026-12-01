@@ -18,6 +18,8 @@ if [[ "$(uname -s)" != "Linux" ]]; then
 fi
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${REPO_DIR}/UnifiedApp/packaging/linux_build_user.sh"
+ensure_linux_build_user "${REPO_DIR}/update_linux.sh" "$@"
 cd "${REPO_DIR}"
 for tool in git python3 flock; do
   command -v "${tool}" >/dev/null || { echo "缺少命令：${tool}" >&2; exit 1; }

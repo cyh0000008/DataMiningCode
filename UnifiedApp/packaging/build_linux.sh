@@ -17,6 +17,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/linux_build_user.sh"
+ensure_linux_build_user "${SCRIPT_DIR}/build_linux.sh" "$@"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "${PROJECT_ROOT}"
 
@@ -188,7 +190,7 @@ trap cleanup_cli_manifest EXIT
 if [[ -n "${MINING_LARK_CLI:-}" ]] || command -v lark-cli >/dev/null 2>&1 ||
    [[ -x "${HOME}/.npm-global/bin/lark-cli" ]] || [[ -x "${HOME}/.local/bin/lark-cli" ]]; then
   if ! CLI_PATH="$("${PYTHON_BIN}" -m unified_app.lark_cli)"; then
-    log "错误：飞书 CLI 不可用或版本过旧；请安装 1.0.99 或更新版本后重新打包。" >&2
+    log "错误：飞书 CLI 不可用或版本过旧；请用当前普通用户执行 lark-cli update，确认版本 >=1.0.99 后重新打包。" >&2
     exit 1
   fi
   CLI_MANIFEST_DIR="$(mktemp -d)"

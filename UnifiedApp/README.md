@@ -42,6 +42,10 @@ git pull --ff-only origin main
 bash update_linux.sh
 ```
 
+请以普通用户运行，不要使用 `sudo bash update_linux.sh`；脚本安装系统依赖时会单独使用 sudo。
+误用 sudo 时，新脚本会先切回原用户，避免读取 root 的飞书配置或把桌面入口安装到 root 目录。
+若提示飞书 CLI 版本过旧，请以普通用户运行 `lark-cli update`，确认 `lark-cli --version` 至少为 1.0.99 后重试。
+
 后续只需在仓库根目录执行 `bash update_linux.sh`。脚本拉取 `origin/main`，
 更新 `UnifiedApp/.venv` 的挖掘/对比依赖，再调用现有 Linux 打包脚本。
 生成的程序为 `UnifiedApp/dist/UnifiedMiningApp`，旧程序备份为同目录的
