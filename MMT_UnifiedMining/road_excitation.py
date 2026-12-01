@@ -64,7 +64,9 @@ def exclusion_mask(timestamps_ms, samples):
 
 def mark_road_excitation(frames, folder):
     samples = []
-    for path in sorted(Path(folder).glob('*egopose*.txt')):
+    exact = Path(folder) / "_mla_egopose.txt"
+    paths = [exact] if exact.is_file() else sorted(Path(folder).glob('*mla_egopose*.txt'))
+    for path in paths:
         samples.extend(parse_egopose(path.read_text(encoding='utf-8-sig', errors='replace')))
     if not samples:
         warnings.warn('未读取到 /mla/egopose.acceleration.acceleration_local.az，无法执行路面激励排除。', RuntimeWarning)

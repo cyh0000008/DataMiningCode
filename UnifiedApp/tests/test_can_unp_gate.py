@@ -93,9 +93,15 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # Topic pipeline need not be enabled: the CAN pipeline reads its UNP dependency directly.
     write_unp(folder, t, [True] * len(t))
+    # This different message also matches the broad unp/planning filename
+    # search, but has no seq/FrameInfo payload. Prefer the state message.
+    (folder / "_msd_planning_unp.txt").write_text(
+        "1000000000000000000 header:\n  seq: 1\ntrajectory:\n  available: 14\n", encoding="utf-8")
+    assert len(UnpActiveGate([str(folder)]).frames) == len(t)
     rows, state, out = run("on")
     assert rows["acc_lost_arbitration"]["Bad Case"] == "1", rows
     assert all(task["status"] == TASK_STATUS_SUCCESS for task in state.tasks.values())
+    (folder / "_msd_planning_unp.txt").unlink()
     write_unp(folder, t, [False] * len(t))
     rows, state, out = run("off")
     assert rows["acc_lost_arbitration"]["Bad Case"] == "0"
@@ -158,6 +164,7 @@ with tempfile.TemporaryDirectory() as tmp:
     stamp = "2026-11-09_16-34-04"
     with (work / "on" / f"can__acc_lost_arbitration_{stamp}.csv").open(encoding="utf-8-sig") as file:
         included = next(csv.DictReader(file))
+    included["段里程(km)"] = "1.0"  # This mixed-coverage case has real MPI exposure.
     with (mixed / f"can__acc_lost_arbitration_{stamp}.csv").open("w", encoding="utf-8-sig", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=list(included))
         writer.writeheader()

@@ -769,6 +769,11 @@ def calculate_metric_code_hash(metrics_by_pipeline: dict[str, list[MetricModule]
     for metrics in metrics_by_pipeline.values():
         for metric in metrics:
             paths.add(metric.path.resolve())
+    paths.update(base_dir / name for name in (
+        "jerk_utils.py", "slope_scene_utils.py", "powertrain_utils.py", "road_excitation.py",
+        "metrics/topic/code/_topic_acc_common_scene.py",
+    ))
+    paths.update((base_dir.parent / "mining_common").glob("*.py"))
 
     digest = hashlib.sha256()
     for path in sorted(paths, key=lambda item: str(item)):
@@ -2154,12 +2159,10 @@ def save_metric_result(
         "Metric Value Sum": _safe_float(statistics.get("Metric Value Sum", 0.0)),
         "Metric Value Count": _safe_int(statistics.get("Metric Value Count", 0)),
     }
-    if details and (
-        str(details[0]).startswith("未统计：Topic UNP")
-        or (metric.name == "acc_heavy_braking_after_override_release_count"
-            and str(details[0]).startswith("未统计："))
-    ):
+    if metric_row_unavailable(row):
         row["检查结果"] = "未统计"
+        row["总Case"] = row["Bad Case"] = row["Metric Value Count"] = 0
+        row["段里程(km)"] = row["Metric Value Sum"] = 0.0
 
     if replace_existing and output_path.exists():
         upsert_metric_csv_row(output_path, fieldnames, row)
@@ -2278,6 +2281,16 @@ def calculate_relative_event_time(value: Any, segment_start_timestamp: float) ->
     return relative_timestamp
 
 
+def metric_row_unavailable(row: dict[str, Any]) -> bool:
+    if str(row.get("检查结果", "")) in {"未统计", "失败", "错误"}:
+        return True
+    detail = str(row.get("符合要求的内容", ""))
+    return detail.startswith((
+        "未统计：", "执行失败:", "Topic 预处理失败:", "构建 CAN 会话失败:",
+        "缺少信号:", "未找到匹配文件 ", "Topic 预处理未产生综合帧",
+    ))
+
+
 def generate_unified_report(
     output_dir: Path,
     report_prefix: str,
@@ -2321,6 +2334,7 @@ def generate_unified_report(
             row for row in csv_data
             if str(row.get("符合要求的内容", "")).startswith("未统计：Topic UNP")
         ]
+        unavailable_rows = [row for row in csv_data if metric_row_unavailable(row)]
 
         bad_case_folders_cache[prefix] = case_sums["bad_case_folders"]
         bad_case_severity_score_cache[prefix] = case_sums["severity_score_folders"]
@@ -2338,6 +2352,8 @@ def generate_unified_report(
                 "Metric Value Count": metric_value_count,
                 "output_prefix": prefix,
                 "unp_skipped": len(unp_skipped_rows),
+                "unavailable_count": len(unavailable_rows),
+                "all_unavailable": len(unavailable_rows) == len(csv_data),
                 "all_unp_skipped": len(unp_skipped_rows) == len(csv_data),
                 "all_override_braking_unavailable": (
                     metric_name == "acc_heavy_braking_after_override_release_count"
@@ -2345,7 +2361,7 @@ def generate_unified_report(
                 ),
                 "unp_skip_details": "\n".join(
                     f"{row.get('文件夹路径', '')}: {row.get('符合要求的内容', '')}"
-                    for row in unp_skipped_rows
+                    for row in unavailable_rows
                 ),
             }
         )
@@ -2366,7 +2382,7 @@ def generate_unified_report(
     red_font = Font(color="FF0000")
 
     headers = ["指标来源", "指标名称", "指标类型", "总里程(km)", "总次数", "触发次数", "MPI", "CPI"]
-    has_unp_skips = any(row["unp_skipped"] for row in statistics_result)
+    has_unp_skips = any(row["unavailable_count"] for row in statistics_result)
     if has_unp_skips:
         headers.append("统计状态")
     for col_idx, header in enumerate(headers, 1):
@@ -2392,7 +2408,11 @@ def generate_unified_report(
 
         mpi_text = ""
         cpi_text = ""
-        if row_data["all_unp_skipped"] or row_data["all_override_braking_unavailable"]:
+        no_valid_exposure = (
+            row_data["unavailable_count"] > 0
+            and (total_mileage_km <= 0 if metric_category == METRIC_CATEGORY_MPI else total_case <= 0)
+        )
+        if row_data["all_unavailable"] or no_valid_exposure or row_data["all_override_braking_unavailable"]:
             mpi_text = "未统计" if metric_category == METRIC_CATEGORY_MPI else ""
             cpi_text = "未统计" if metric_category != METRIC_CATEGORY_MPI else ""
         elif metric_category == METRIC_CATEGORY_MPI:
@@ -2420,10 +2440,10 @@ def generate_unified_report(
         cpi_comment = "CPI = 总次数 / 触发次数\n总次数沿用各指标CSV中的 All Case Count 统计口径"
         cpi_cell.comment = Comment(text=cpi_comment, author="统一统计脚本")
         if has_unp_skips:
-            skipped = row_data["unp_skipped"]
-            status = ("未统计" if row_data["all_unp_skipped"] else "部分未统计") if skipped else "已统计"
+            skipped = row_data["unavailable_count"]
+            status = ("未统计" if row_data["all_unavailable"] else "部分未统计") if skipped else "已统计"
             status_cell = ws_main.cell(
-                row_idx, 9, f"{status}；{skipped} 个文件夹 UNP 缺失或无法对齐" if skipped else status,
+                row_idx, 9, f"{status}；{skipped} 个文件夹异常或缺失数据（其中{row_data['unp_skipped']}个UNP缺失或无法对齐）" if skipped else status,
             )
             status_cell.alignment = header_alignment
             if skipped:
@@ -2784,6 +2804,8 @@ def calculate_case_sums(csv_data: list[dict[str, str]]) -> dict[str, Any]:
     bad_case_items: list[tuple[float, str, str]] = []
 
     for row in csv_data:
+        if metric_row_unavailable(row):
+            continue
         total_case_sum += _safe_int(row.get("总Case", "0"))
         bad_case_value = _safe_int(row.get("Bad Case", "0"))
         bad_case_sum += bad_case_value

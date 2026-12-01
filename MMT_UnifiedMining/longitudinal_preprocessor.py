@@ -396,14 +396,15 @@ def _get_unp_chassis_meta_time(unp_frame_data: Dict) -> Optional[float]:
         return None
 
 def _get_unp_msd_control_meta_time(unp_frame_data: Dict) -> Optional[float]:
-    """从unp段落提取基准时刻：/msd/prediction/prediction_result_auto下的metaTimeMs"""
+    """优先使用控制命令元数据，兼容旧版 prediction/chassis 时间信息。"""
     try:
         input_msg_info = unp_frame_data.get("InputMessageInfo", {}).get("messageInfos", {})
-        msd_obj = input_msg_info.get("/msd/prediction/prediction_result_auto", {})
-        if msd_obj is None:
-            msd_obj = input_msg_info.get("/vehicle/chassis_report", {})
-        meta_time_ms = msd_obj.get("metaTimeMs", None)
-        return float(meta_time_ms) if meta_time_ms is not None else None
+        for topic in ("/msd/endpoint/control_command", "/msd/prediction/prediction_result_auto", "/vehicle/chassis_report"):
+            msd_obj = input_msg_info.get(topic) or {}
+            meta_time_ms = msd_obj.get("metaTimeMs")
+            if meta_time_ms is not None:
+                return float(meta_time_ms)
+        return None
     except Exception as e:
         print(f"提取msd基准时刻失败：{str(e)}")
         return None
@@ -419,7 +420,7 @@ def _get_unp_body_meta_time(unp_frame_data: Dict) -> Optional[float]:
         print(f"提取body基准时刻失败：{str(e)}")
         return None
 
-def _find_closest_paragraph(base_time_ms: float, paragraphs: List[Dict]) -> Optional[Dict]:
+def _find_closest_paragraph(base_time_ms: float, paragraphs: List[Dict], max_gap_ms: float = 300.0) -> Optional[Dict]:
     """通用时间匹配：找到与基准时刻最相近的目标段落（适配字典格式）"""
     if not paragraphs:
         return None
@@ -433,7 +434,7 @@ def _find_closest_paragraph(base_time_ms: float, paragraphs: List[Dict]) -> Opti
             min_diff = diff
             matched = para
 
-    return matched
+    return matched if min_diff <= max_gap_ms else None
 
 
 def _split_timestamped_paragraphs(content: str, marker: str) -> List[Tuple[str, str]]:
@@ -594,9 +595,11 @@ def _parse_unp_planning(unp_content: str) -> List[Dict]:
                 # 组合成毫秒：秒转毫秒(secs*1000) + 纳秒转毫秒(nsecs/1e6)
                 header_time_ms = secs * 1000 + nsecs / 1_000_000
             else:
-                # 兼容处理：匹配不到时使用原timestamp_str并打印提示
-                print(f"⚠️  段落{idx}未匹配到stamp的secs和nsecs，使用原timestamp_str")
-                header_time_ms = float(timestamp_str)
+                # 缺少有效消息时间戳时跳过，避免混用录制时钟
+                print(f"⚠️  段落{idx}未匹配到stamp的secs和nsecs，跳过该帧以避免时间基准混用")
+                # The recording prefix is wall-clock nanoseconds, not the
+                # boot-clock milliseconds used by CAN and the topic header.
+                continue
 
             frame_data = {"raw_content": ""}
             frame_data["leadone_info"] = parse_leadone_info(para)
@@ -1244,9 +1247,9 @@ def _parse_mff_info(mff_content: str) -> List[Dict]:
                 # 组合成毫秒：秒转毫秒(secs*1000) + 纳秒转毫秒(nsecs/1e6)
                 timestamp_ms = secs * 1000 + nsecs / 1_000_000
             else:
-                # 兼容处理：匹配不到时使用原timestamp_str并打印提示
-                print(f"⚠️  段落{idx}未匹配到stamp的secs和nsecs，使用原timestamp_str")
-                timestamp_ms = float(timestamp_str)
+                # 缺少有效消息时间戳时跳过，避免混用录制时钟
+                print(f"⚠️  段落{idx}未匹配到stamp的secs和nsecs，跳过该帧以避免时间基准混用")
+                continue
 
             cruise_velocity_pattern = r'\\"cruise_speed_limit\\"[\\\s]*:\s*(-?\d+(?:\.\d+)?)'
             cruise_velocity_match = re.search(cruise_velocity_pattern, para_content)
@@ -1391,7 +1394,7 @@ def process_comprehensive_frames(bag_path) -> List[Dict]:
                 exact_mff_file = os.path.join(root, "_mff_info.txt")
                 if os.path.exists(exact_mff_file):
                     topic_file_map["_mff_info"] = exact_mff_file
-                for file in files:
+                for file in sorted(files):
                     if file.endswith(".txt"):
                         for topic in required_topics.keys():
                             if topic == "_mff_info":
@@ -1401,7 +1404,8 @@ def process_comprehensive_frames(bag_path) -> List[Dict]:
                             base_topic = topic.lstrip('_')
                             # 检查文件名是否包含基础名称（兼容带/不带下划线的情况）
                             if base_topic in file:
-                                topic_file_map[topic] = os.path.join(root, file)
+                                if topic not in topic_file_map or file == topic + ".txt":
+                                    topic_file_map[topic] = os.path.join(root, file)
                                 break  # 一个文件仅匹配一个topic
 
                 # 校验：当前文件夹是否包含所有topic文件

@@ -27,13 +27,19 @@ class UnpActiveGate:
         frames = []
         for folder in source_folders:
             path = _find_topic_file(
-                Path(folder), ["_unp_planning.txt"], ["unp", "planning"],
+                Path(folder), ["_unp_planning_info.txt", "_unp_planning.txt"], ["unp_planning_info"],
             )
+            if path is None:
+                path = _find_topic_file(Path(folder), [], ["unp", "planning"])
             if path is None:
                 raise UnpAlignmentError(f"缺少 Topic UNP planning 文件：{folder}")
             parsed = _parse_unp_planning_file(path)
             if not parsed:
                 raise UnpAlignmentError(f"Topic UNP planning 没有可解析帧：{path}")
+            active_count = sum(frame.get("np_on") is True for frame in parsed)
+            unknown_count = sum(type(frame.get("np_on")) is not bool for frame in parsed)
+            print(f"[UNP门控] {path.name}：{len(parsed)}帧，开启{active_count}帧，"
+                  f"关闭{len(parsed) - active_count - unknown_count}帧，未知{unknown_count}帧")
             frames.extend(parsed)
         by_time = {}
         for frame in frames:
