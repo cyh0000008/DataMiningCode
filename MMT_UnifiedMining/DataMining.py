@@ -1351,8 +1351,11 @@ def process_can_folder(
             print(f"[{pipeline.name}] ⚠️ {metric.file_name} 跳过：{details[0]}")
             continue
         if session is not None:
+            session.brake_interface = pipeline.brake_interface
             session.unp_active_gate = unp_gate if requires_unp(metric.module) else None
         required_signals = list(getattr(metric.module, "REQUIRED_SIGNALS", []))
+        if hasattr(metric.module, "required_signals_for_interface"):
+            required_signals = metric.module.required_signals_for_interface(pipeline.brake_interface)
         missing_signals = session.missing_signals(required_signals) if session is not None else required_signals
         if missing_signals:
             details = [f"缺少信号: {', '.join(missing_signals)}"]

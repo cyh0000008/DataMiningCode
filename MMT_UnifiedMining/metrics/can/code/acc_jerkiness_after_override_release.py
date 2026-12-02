@@ -20,6 +20,7 @@ def _load_acc_jerkiness_module() -> object:
 
 
 _ACC_JERKINESS = _load_acc_jerkiness_module()
+required_signals_for_interface = _ACC_JERKINESS.required_signals_for_interface
 
 METRIC_CATEGORY = "MPI"
 DEFAULT_POST_OVERRIDE_WINDOW_SECONDS = 2.0

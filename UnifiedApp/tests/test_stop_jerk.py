@@ -32,6 +32,9 @@ fields = dict(time_s=t, acceleration=a, ego_speed_mps=speed,
     stationary_flag=speed<=.15, acc_active_flag=np.ones(len(t)), pedal_override_flag=np.zeros(len(t)))
 frame = SignalFrame("test", "", {}, fields, {})
 result = StopJerkMetric().evaluate(frame)
+assert (result.total_cases, result.bad_cases) == (1, 0), result
+frame.fields['acceleration'] = -4+4*np.cos(2*np.pi*t/.8)
+result = StopJerkMetric().evaluate(frame)
 assert (result.total_cases, result.bad_cases) == (1, 1), result
 sys.path.insert(0, str(root / "MMT_UnifiedMining"))
 path = root / "MMT_UnifiedMining/metrics/topic/code/stop_jerk.py"
@@ -43,6 +46,11 @@ frames[0]["_stop_jerk_sources"] = {
  "chassis": [{"timestamp_ms": x*1000, "vehicle_speed_average": v, "stationary": bool(v<=.15), "throttle_override": False} for x,v in zip(t,speed)],
  "unp": [{"timestamp_ms": x*1000, "frame_data": {"NP_State": {"function": "UNP"}}} for x in t],
 }
+bad, details, stats = m.__run_haoran_data_run__(frames)
+assert not bad and stats["All Case Count"] == 1 and stats["Bad Case"] == 0, (details,stats)
+# A strong repeated oscillation passes the new MMT CPI screen; denominator stays one stop.
+for row in frames[0]["_stop_jerk_sources"]["control"]:
+ row['acc_ego_real'] = -4+4*np.cos(2*np.pi*(row['timestamp_ms']/1000)/.8)
 bad, details, stats = m.__run_haoran_data_run__(frames)
 assert bad and stats["All Case Count"] == stats["Bad Case"] == 1, (details,stats)
 '''

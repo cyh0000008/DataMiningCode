@@ -117,12 +117,13 @@ class SyntheticSession(FolderSession):
         return [1] * len(axis)
 
 session = SyntheticSession()
+session.brake_interface = 'Ax'
 for name, function in (
     ("acc_jerkiness", "count_acc_jerkiness_events"),
     ("acc_heavy_braking_count", "count_acc_heavy_braking_events"),
 ):
     module = importlib.import_module("metrics.can.code." + name)
-    detector = "acceleration_oscillation_events" if name == "acc_jerkiness" else "sustained_jerk"
+    detector = "repeated_jerk_events" if name == "acc_jerkiness" else "sustained_jerk"
     with patch.object(module, detector, wraps=getattr(module, detector)) as calculate:
         result = getattr(module, function)(session)
         calculate.assert_called_once()
@@ -160,6 +161,7 @@ with tempfile.TemporaryDirectory() as folder:
                 data[field] = values
             channel.create_dataset(message, data=data)
     real_session = FolderSession(path)
+    real_session.brake_interface = 'Ax'
     for module, (_, function) in zip(modules, routes):
         result = getattr(module, function)(real_session)
         assert result["parameters"]["jerk_regression_window_s"] == 0.3
@@ -171,7 +173,7 @@ module = importlib.import_module("metrics.can.code.acc_jerkiness")
 assert not any("Trq" in signal for signal in module.REQUIRED_SIGNALS)
 with patch.object(module, "sample_torque_signals_to_axis", side_effect=AssertionError("legacy torque gate used")):
     result = module.count_acc_jerkiness_events(session)
-assert result["method"] == "stop_jerk_waveform"
+assert result["method"] == "repeated_intensity_verified"
 
 ''')
 

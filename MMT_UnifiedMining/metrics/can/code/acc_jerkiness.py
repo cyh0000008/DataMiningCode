@@ -12,7 +12,8 @@ from typing import Any
 from signal_lib import FolderSession, mask_to_segments
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
-from mining_common.stop_jerk import acceleration_oscillation_events, DEFAULTS as STOP_JERK_DEFAULTS
+from mining_common.stop_jerk import DEFAULTS as STOP_JERK_DEFAULTS
+from mining_common.jerk_screening import repeated_jerk_events, PARAMETERS as INTENSITY_PARAMETERS
 
 
 METRIC_CATEGORY = "MPI"
@@ -65,6 +66,11 @@ DEFAULT_MIN_DIRECTION_SAMPLES = 3
 
 
 REQUIRED_SIGNALS = [ACCELERATION_SIGNAL, SPEED_SIGNAL, ACC_ACTIVE_SIGNAL, PEDAL_OVERRIDE_SIGNAL]
+
+
+def required_signals_for_interface(interface):
+    return REQUIRED_SIGNALS + ([ACTUAL_DRIVE_TORQUE_SIGNAL, ACTUAL_BRAKE_TORQUE_SIGNAL,
+        ACTUAL_DRIVE_TORQUE_VALID_SIGNAL, ACTUAL_BRAKE_TORQUE_VALID_SIGNAL] if interface == "Fx" else [])
 
 SIGNAL_KEYS = {
     "acceleration": ACCELERATION_SIGNAL,
@@ -298,9 +304,9 @@ def evaluate_acc_jerkiness_from_axis(
     min_brake_rate_peak_near_negative_jerk: float = DEFAULT_MIN_BRAKE_RATE_PEAK_NEAR_NEGATIVE_JERK,
     min_direction_samples: int = DEFAULT_MIN_DIRECTION_SAMPLES,
     excluded_scene_mask: list[bool] | None = None,
+    brake_interface: str | None = None,
 ) -> dict[str, object]:
-    # Legacy keyword arguments stay accepted for existing scene wrappers.
-    # Waveform thresholds now come from the same defaults as stop jerk.
+    # Scene wrappers share cycle/intensity screening; Fx additionally verifies torque.
     usable_length = min(len(axis), len(accel_values), len(valid_mask))
     if excluded_scene_mask is not None:
         usable_length = min(usable_length, len(excluded_scene_mask))
@@ -309,12 +315,21 @@ def evaluate_acc_jerkiness_from_axis(
     valid = list(valid_mask[:usable_length])
     if excluded_scene_mask is not None:
         valid = [bool(value) and not bool(excluded_scene_mask[i]) for i, value in enumerate(valid)]
-    events = acceleration_oscillation_events(axis, accel_values, valid)
+    interface = brake_interface or getattr(session, "brake_interface", "Fx")
+    thresholds = {name: value for name, value in locals().copy().items() if name in INTENSITY_PARAMETERS}
+    drive = brake = None
+    if interface == "Fx":
+        if session is None:
+            raise ValueError("Fx 顿挫筛选需要有效扭矩会话")
+        drive, brake = sample_torque_signals_to_axis(session, axis, start_timestamp, end_timestamp)
+    events = repeated_jerk_events(axis, accel_values, valid, interface=interface,
+                                  drive=drive, brake=brake, thresholds=thresholds)
     candidate_count = len({i for event in events for i in range(event["start_index"], event["end_index"] + 1)})
     return _make_jerkiness_result(
-        metric_name, "stop_jerk_waveform", sum(valid), candidate_count, list(axis), events,
+        metric_name, "repeated_intensity_verified", sum(valid), candidate_count, list(axis), events,
         start_timestamp, end_timestamp,
-        {**JERK_PARAMETERS, **{key: value for key, value in STOP_JERK_DEFAULTS.items()
+        {**JERK_PARAMETERS, **INTENSITY_PARAMETERS, **thresholds, "brake_interface": interface,
+         "torque_filter_enabled": interface == "Fx", **{key: value for key, value in STOP_JERK_DEFAULTS.items()
          if key.startswith("actual_") or key in {"smooth_window_s", "jerk_fit_window_s", "control_max_gap_s"}}},
     )
 

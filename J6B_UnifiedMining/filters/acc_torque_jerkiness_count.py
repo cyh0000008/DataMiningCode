@@ -22,7 +22,7 @@ from signal_preprocessor import SignalFrame
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from mining_common.stop_jerk import acceleration_oscillation_events
+from mining_common.jerk_screening import repeated_jerk_events, PARAMETERS
 
 
 class AccTorqueJerkinessCountMetric(BaseMetric):
@@ -80,12 +80,23 @@ class AccTorqueJerkinessCountMetric(BaseMetric):
         return valid
 
     def _evaluate_with_valid(self, frame: SignalFrame, valid: np.ndarray) -> MetricResult:
-        swings = acceleration_oscillation_events(frame.time_s, frame.col("acceleration"), valid)
+        interface = getattr(self, "brake_interface", "Fx")
+        drive = brake = None
+        if interface == "Fx":
+            drive = frame.col("actual_drive_torque").astype(float).copy()
+            brake = frame.col("actual_brake_torque").astype(float).copy()
+            drive[~np.isclose(frame.col("actual_drive_torque_valid"), 0.0)] = np.nan
+            brake[~np.isclose(frame.col("actual_brake_torque_valid"), 0.0)] = np.nan
+        thresholds = {key: getattr(self, key, value) for key, value in PARAMETERS.items()}
+        thresholds["min_highpass_accel_peak"] = self.min_highpass_acc_peak
+        thresholds["min_highpass_accel_rms"] = self.min_highpass_acc_rms
+        swings = repeated_jerk_events(frame.time_s, frame.col("acceleration"), valid,
+                                      interface=interface, drive=drive, brake=brake, thresholds=thresholds)
         events = []
         for swing in swings:
             seg = Segment(swing["start_index"], swing["end_index"])
             events.append(event_from_segment(
-                frame, seg, swing["severity"], "实际加速度短时振荡（刹停顿挫同口径）", swing,
+                frame, seg, swing["severity"], "连续≥2个完整周期且强度校验通过", swing,
             ))
         return result_from_events(self.name, self.category, frame, len(events), events, self.result_mode)
 

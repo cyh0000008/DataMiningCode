@@ -363,9 +363,14 @@ for _powertrain in POWERTRAIN_TYPES:
         if not _is_j6b:
             _standards["绿灯起步舒适性"] = "最大jerk<=2.5m/s3"
         waveform = (
-            "实际加速度0.3s平滑、0.3s拟合jerk；正负换向两侧各≥3个连续样本越过±0.8m/s³；"
-            "候选>0.5s且≤4s；1s内峰谷差≥0.75m/s²；转折前后各0.45s内变化均≥0.30m/s²"
+            "实际加速度0.3s平滑、0.3s拟合jerk；连续≥2个完整往返周期，"
+            "每个方向各≥3点越过±0.8；候选>0.5s且≤4s；每周期1s内峰谷差≥0.75m/s²；"
+            "转折两侧0.45s内各变化≥0.30m/s²；正jerk≥9、负jerk≤-4、|jerk|P95≥3.5m/s³；"
+            "0.12s平滑减0.8s趋势的高通峰值≥0.4、RMS≥0.10m/s²；Ax不使用扭矩；"
+            "Fx另要求驱动/制动扭矩幅值≥80/120Nm，正/负jerk附近±0.18s内"
+            "驱动/制动扭矩上升速率≥1500/2500Nm/s"
         )
+        _standards["刹停顿挫"] = "刹停前最多8s；" + waveform.split("；Ax不使用扭矩")[0] + "；Ax不使用任何扭矩条件"
         start_window = 3 if not _is_j6b and _is_ice else 1
         _standards.update({
             "顿挫": f"ACC active且无override、车速>0；排除override释放后2s及起步{start_window}s；" + waveform,

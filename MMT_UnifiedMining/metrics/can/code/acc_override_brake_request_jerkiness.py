@@ -19,6 +19,8 @@ def _load_acc_jerkiness_module() -> object:
 
 
 _ACC_JERKINESS = _load_acc_jerkiness_module()
+def required_signals_for_interface(interface):
+    return _ACC_JERKINESS.required_signals_for_interface(interface) + [ACCELERATOR_PEDAL_POS_SIGNAL]
 
 METRIC_CATEGORY = "MPI"
 ACCELERATOR_PEDAL_POS_SIGNAL = "PPEI_Engine_General_Status_1_082_M2.IAccActPos"

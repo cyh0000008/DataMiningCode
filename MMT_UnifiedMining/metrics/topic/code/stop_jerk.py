@@ -5,6 +5,7 @@ import math
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 from mining_common.stop_jerk import ControlSample, ChassisSample, UnpSample, detect_stop_times, analyze_event
 from longitudinal_preprocessor import is_driver_override
+from mining_common.jerk_screening import repeated_jerk_events
 
 METRIC_CATEGORY = "CPI"
 
@@ -41,8 +42,14 @@ def __run_haoran_data_run__(frames):
         if event is None:
             details.append(f"[Excluded stop={stop:.3f}ms] {reason}")
             continue
+        # Keep stop eligibility and CPI denominator; replace only the bad-case decision.
+        actual = [s for s in control if event.start_time_ms <= s.t_ms <= stop]
+        times = [(s.t_ms - actual[0].t_ms) / 1000.0 for s in actual]
+        oscillations = repeated_jerk_events(times, [s.acc_real for s in actual],
+                                           [True] * len(actual), interface="Ax")
+        event.bad = bool(oscillations)
         total += 1
         if event.bad:
             bad += 1
-            details.append(f"[刹停顿挫 stop_ms={stop:.3f}, start_ms={event.start_time_ms:.3f}, swing={event.actual_swing}]")
+            details.append(f"[刹停顿挫 stop_ms={stop:.3f}, start_ms={event.start_time_ms:.3f}, events={oscillations}]")
     return bool(bad), details, {"All Case Count": total, "Bad Case": bad, "Severity Score": 100.0 if bad else 0.0}

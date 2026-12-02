@@ -294,3 +294,11 @@ MMT 已同步使用相同的持续 jerk 算法。不修改扭矩顿挫高频加�
   "flt1_cutin_flag": "Eth_Debug_CAN5/xxx.FLT1_CUTIN_Flag"
 }
 ```
+# 顿挫筛选口径更新
+
+J6B 与 MMT 的四类通用顿挫和 Ax 刹停顿挫 CPI 共用 `mining_common/jerk_screening.py`。
+要求连续至少两个完整往返周期，时长 >0.5 s 且 ≤4 s；每周期 1 s 内峰谷差 ≥0.75 m/s²，
+正 jerk ≥9、负 jerk ≤−4、|jerk| P95 ≥3.5 m/s³，高通加速度峰值 ≥0.4、RMS ≥0.10 m/s²。
+Ax 不使用任何扭矩条件；Fx 额外校验有效驱动/制动扭矩幅值 ≥80/120 Nm，
+正/负 jerk 峰值附近 ±0.18 s 的扭矩上升速率 ≥1500/2500 Nm/s。
+Fx 缺信号不降级为 Ax 规则。完整算法和边界规则见共享实现。

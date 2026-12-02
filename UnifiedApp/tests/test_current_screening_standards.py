@@ -9,6 +9,7 @@ from CompareKPI_United.mpi_cpi_compare import (
     apply_metric_standards,
     normalize,
     resolve_metric_standard,
+    ensure_stop_jerk_row,
 )
 
 
@@ -38,7 +39,9 @@ class CurrentScreeningStandardsTests(unittest.TestCase):
                         )
                         self.assertEqual(labels[powertrain], expected[name])
                         checked.add(name)
-                    self.assertEqual(checked, set(expected))
+                    # Stop CPI is added by the report writer, not stored in legacy templates.
+                    self.assertEqual(checked, set(expected) - {"刹停顿挫"})
+                    ensure_stop_jerk_row(sheet)
                     apply_metric_standards(sheet, profile, powertrain)
                     for row in range(6, sheet.max_row + 1):
                         name = normalize(sheet.cell(row, 2).value)
@@ -84,10 +87,15 @@ class CurrentScreeningStandardsTests(unittest.TestCase):
                 expected_range = "2.5~4.5m" if profile == "J6B" and powertrain == "ICE" else "3~4m"
                 self.assertEqual(distance, expected_range)
                 for name, text in standards.items():
-                    if name in {"顿挫", "Override后顿挫", "进Override后顿挫", "起步顿挫"}:
+                    if name in {"顿挫", "Override后顿挫", "进Override后顿挫", "起步顿挫", "刹停顿挫"}:
                         self.assertIn("0.3s", text)
                         self.assertIn("0.75", text)
-                        self.assertNotIn("扭矩", text)
+                        self.assertIn("连续≥2个完整往返周期", text)
+                        self.assertIn("正jerk≥9", text)
+                        self.assertIn("负jerk≤-4", text)
+                        self.assertIn("Ax不使用", text)
+                        if name != "刹停顿挫":
+                            self.assertIn("1500/2500", text)
                         continue
                     self.assertNotIn("场景", text)
                     self.assertNotIn("拟合", text)

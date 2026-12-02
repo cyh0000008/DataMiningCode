@@ -5,6 +5,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from mining_common.stop_jerk import ControlSample, ChassisSample, UnpSample, detect_stop_times, analyze_event
 from metric_utils import BaseMetric, Segment, event_from_segment, result_from_events
+from mining_common.jerk_screening import repeated_jerk_events
 
 
 class StopJerkMetric(BaseMetric):
@@ -27,11 +28,13 @@ class StopJerkMetric(BaseMetric):
             if event is None:
                 continue
             total += 1
-            if event.bad:
-                start = int(np.searchsorted(t, event.start_time_ms))
-                end = min(frame.length - 1, int(np.searchsorted(t, stop)))
-                events.append(event_from_segment(frame, Segment(start, end), event.actual_swing[-1] / .75 * 100,
-                    "刹停顿挫：实际加速度短时振荡", {"stop_time_s": stop / 1000, "actual_swing": event.actual_swing}))
+            start = int(np.searchsorted(t, event.start_time_ms))
+            end = min(frame.length - 1, int(np.searchsorted(t, stop)))
+            oscillations = repeated_jerk_events(frame.time_s[start:end+1], frame.col("acceleration")[start:end+1],
+                                               np.ones(end-start+1,bool), interface="Ax")
+            if oscillations:
+                events.append(event_from_segment(frame, Segment(start, end), max(s['severity'] for s in oscillations),
+                    "刹停顿挫：连续≥2个完整周期且强度校验通过", {"stop_time_s": stop / 1000, "oscillations": oscillations}))
         return result_from_events(self.name, self.category, frame, total, events)
 
 
