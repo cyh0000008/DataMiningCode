@@ -552,6 +552,7 @@ class RemoteCardTests(unittest.TestCase):
         card, token = bridge.cards.home()
         bridge.sender = Mock()
         bridge.sender.readAllStandardOutput.return_value = b""
+        bridge.sender.readAllStandardError.return_value = b""
         bridge.sender_output = b'{"ok":true,"data":{}}'
         bridge.active_send = {"args": [], "key": "test", "attempt": 2, "card_token": token}
         logs = []

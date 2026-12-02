@@ -22,6 +22,8 @@ from .feishu_outbox import claim_delivery, finish_delivery, enqueue_bundle
 from .remote_control import RemoteController, HELP
 from .remote_cards import RemoteCards, card_event_time, normalize_card_event
 from .lark_cli import resolve_linux_cli
+from .feishu_errors import delivery_error
+from .feishu_volumes import prepare_volumes, volume_instructions
 
 
 PROFILE = "datamining-bot"
@@ -135,6 +137,8 @@ class FeishuBridge(QObject):
         self.listener_diagnostics = b""
         self.listener_ready = False
         self.sender_output = b""
+        self.sender_diagnostics = b""
+        self.sender_timed_out = False
         self.lock = QLockFile(str(self.path.with_suffix(".lock")))
         self.lock.setStaleLockTime(0)
         self.db = None
@@ -458,9 +462,16 @@ class FeishuBridge(QObject):
             self._poll_outbox()
             return
         key = hashlib.sha256((job.id + str(bundle)).encode()).hexdigest()[:40]
-        self.queue.append({"args": ["--file", "./" + bundle.name], "cwd": bundle.parent,
-                           "key": key, "attempt": 0, "job_id": job_id})
+        self._queue_bundle(bundle, key, job_id=job_id)
         self._send_next()
+
+    def _queue_bundle(self, bundle: Path, key: str, **metadata) -> None:
+        files = prepare_volumes(bundle, key)
+        self.queue.append({"args": ["--file", "./" + files[0].name], "cwd": files[0].parent,
+                           "key": key, "attempt": 0, "files": files, "part_index": 0,
+                           "original_name": bundle.name, **metadata})
+        if len(files) > 1:
+            self.log.emit(f"[飞书] 结果包超过直接发送大小，已拆分为 {len(files)} 卷，每卷不超过 20 MB。")
 
     def _poll_outbox(self) -> None:
         if self.stopped or self.bind_code or self.sender is not None or self.queue:
@@ -472,9 +483,13 @@ class FeishuBridge(QObject):
             if item is None:
                 return
             bundle = Path(item["bundle"])
-            self.queue.append({"args": ["--file", "./" + bundle.name], "cwd": bundle.parent,
-                               "key": item["outbox_id"], "outbox_id": item["outbox_id"],
-                               "attempt": 0, "job_id": item.get("job_id", "")})
+            try:
+                self._queue_bundle(bundle, item["outbox_id"], outbox_id=item["outbox_id"],
+                                   job_id=item.get("job_id", ""))
+            except (OSError, ValueError) as exc:
+                finish_delivery(self.path, item["outbox_id"], False,
+                                error=delivery_error(b"", str(exc).encode(), -1))
+                raise
             self.log.emit("[飞书] 正在发送结果包：" + bundle.name)
             self._send_next()
         except Exception as exc:
@@ -493,13 +508,18 @@ class FeishuBridge(QObject):
             return
         self.active_send = self.queue.popleft()
         item = self.active_send
+        key = item["key"]
+        if len(item.get("files", [])) > 1:
+            key = hashlib.sha256(f"{key}:volume:{item['part_index']}".encode()).hexdigest()[:40]
         args = ["im", "+messages-send", "--as", "bot", "--user-id", self.config["owner_open_id"],
-                "--idempotency-key", item["key"], *item["args"]]
+                "--idempotency-key", key, *item["args"]]
         p = self._process(args, item.get("cwd"))
         self.sender = p
         self.sender_output = b""
+        self.sender_diagnostics = b""
+        self.sender_timed_out = False
         p.readyReadStandardOutput.connect(self._read_send)
-        p.readyReadStandardError.connect(lambda: p.readAllStandardError())
+        p.readyReadStandardError.connect(self._read_send_errors)
         p.started.connect(lambda: (p.write(item.get("input", b"")), p.closeWriteChannel()))
         p.finished.connect(self._send_finished)
         p.errorOccurred.connect(lambda error: self._send_failed_to_start(error))
@@ -522,10 +542,14 @@ class FeishuBridge(QObject):
         return True
 
     def _read_send(self) -> None:
-        self.sender_output += bytes(self.sender.readAllStandardOutput())
+        self.sender_output = (self.sender_output + bytes(self.sender.readAllStandardOutput()))[-65536:]
+
+    def _read_send_errors(self) -> None:
+        self.sender_diagnostics = (self.sender_diagnostics + bytes(self.sender.readAllStandardError()))[-65536:]
 
     def _send_timeout(self) -> None:
         if self.sender:
+            self.sender_timed_out = True
             self.sender.kill()
 
     def _send_failed_to_start(self, error) -> None:
@@ -537,6 +561,7 @@ class FeishuBridge(QObject):
             return
         self.timeout.stop()
         self._read_send()
+        self._read_send_errors()
         try:
             response = json.loads(self.sender_output)
             ok = code == 0 and response.get("ok") is True
@@ -554,27 +579,41 @@ class FeishuBridge(QObject):
             if not isinstance(message_id, str) or not message_id:
                 ok = False
                 self._delivery_log(item, "卡片发送结果缺少 message_id，无法启用按钮")
+        error = "" if ok else delivery_error(self.sender_output, self.sender_diagnostics, code,
+                                              timed_out=self.sender_timed_out)
         if ok:
+            files = item.get("files", [])
+            if len(files) > 1:
+                self._delivery_log(item, f"分卷 {item['part_index'] + 1}/{len(files)} 推送成功")
+                if item["part_index"] + 1 < len(files):
+                    item["part_index"] += 1
+                    item["attempt"] = 0
+                    item["args"] = ["--file", "./" + files[item["part_index"]].name]
+                    self.queue.appendleft(item)
+                    self._send_next()
+                    return
             if item.get("card_token"):
                 if self.cards is not None:
                     self.cards.sent(item["card_token"], message_id)
             if item.get("outbox_id"):
                 finish_delivery(self.path, item["outbox_id"], True)
             self._delivery_log(item, "推送成功")
+            if len(files) > 1:
+                self.send_text(volume_instructions(files, item["original_name"]))
         elif item["attempt"] < 2 and not self.stopped:
             item["attempt"] += 1
             self.queue.appendleft(item)
-            self._delivery_log(item, "推送失败，稍后重试")
+            self._delivery_log(item, "推送失败，稍后重试：" + error)
             QTimer.singleShot(5000 * item["attempt"], self._send_next)
             return
         else:
             if item.get("outbox_id"):
-                finish_delivery(self.path, item["outbox_id"], False)
+                finish_delivery(self.path, item["outbox_id"], False, error=error)
             if item.get("card_token"):
-                self._delivery_log(item, "卡片发送失败；请检查机器人发送权限及网络，文字指令仍可用")
+                self._delivery_log(item, "卡片发送失败：" + error)
                 self.send_text("操作台卡片发送失败，请稍后发送“操作台”重试，或发送“帮助”使用文字指令。")
             else:
-                self._delivery_log(item, "推送失败，本地 ZIP 保留；检查机器人发送/文件权限及网络")
+                self._delivery_log(item, "推送失败，本地 ZIP 保留：" + error)
         self._send_next()
 
     def _delivery_log(self, item: dict, text: str) -> None:

@@ -93,7 +93,7 @@ def claim_delivery(path: Path) -> dict | None:
         db.close()
 
 
-def finish_delivery(path: Path, key: str, success: bool) -> None:
+def finish_delivery(path: Path, key: str, success: bool, *, error: str = "") -> None:
     db = _connect(path)
     try:
         row = db.execute("SELECT attempts FROM deliveries WHERE id=?", (key,)).fetchone()
@@ -103,7 +103,7 @@ def finish_delivery(path: Path, key: str, success: bool) -> None:
         delay = min(3600, 60 * 2 ** min(int(row["attempts"]), 6))
         db.execute("UPDATE deliveries SET status=?,updated=?,next_try=?,error=? WHERE id=?",
                    ("sent" if success else "pending", now, now + delay,
-                    "" if success else "send failed; retry scheduled", key))
+                    "" if success else (error or "send failed; retry scheduled")[:1000], key))
         db.commit()
     finally:
         db.close()

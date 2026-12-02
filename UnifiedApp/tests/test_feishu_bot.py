@@ -5,12 +5,13 @@ import sys
 import tempfile
 import time
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QEventLoop, QTimer
+from PySide6.QtCore import QEventLoop, QTimer, QProcess
 from PySide6.QtWidgets import QApplication, QWidget
 
 from UnifiedApp.unified_app.feishu_bot import (
@@ -229,6 +230,116 @@ class FeishuBotTests(unittest.TestCase):
             self.assertIn("./result & model.zip", argv)
             self.assertIn("ou_owner", argv)
             self.assertTrue(any("推送成功" in line for line in job.log_lines))
+            bridge.stop()
+
+    def test_send_failure_reads_stderr_and_persists_reason_without_marking_sent(self):
+        from UnifiedApp.unified_app.feishu_outbox import enqueue_bundle, claim_delivery
+        from zipfile import ZipFile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "bot.json"
+            path.write_text(json.dumps(self.config()), encoding="utf-8")
+            bundle = root / "result.zip"
+            with ZipFile(bundle, "w") as archive:
+                archive.writestr("report.txt", "fixture")
+            with patch.dict(os.environ, {"UNIFIED_MINING_DISABLE_PUSH": "0"}):
+                key = enqueue_bundle(bundle, path=path)
+                claim_delivery(path)
+            manager = JobManager()
+            job = Job("mine", "j6b", "test", [], root, bundle_path=bundle)
+            manager._jobs[job.id] = job
+            bridge = FeishuBridge(manager, path=path)
+            bridge.sender = Mock()
+            bridge.sender.readAllStandardOutput.return_value = b""
+            bridge.sender.readAllStandardError.return_value = json.dumps({
+                "ok": False, "error": {"type": "authorization", "code": 123,
+                                       "message": "permission denied"}}).encode()
+            bridge.active_send = {"attempt": 2, "outbox_id": key, "job_id": job.id}
+            bridge._send_next = Mock()
+            bridge._send_finished(1, QProcess.ExitStatus.NormalExit)
+            self.assertTrue(any("permission denied" in line for line in job.log_lines))
+            with closing(sqlite3.connect(path.with_suffix(".outbox.sqlite3"))) as db:
+                status, error = db.execute("SELECT status,error FROM deliveries WHERE id=?", (key,)).fetchone()
+            self.assertEqual(status, "pending")
+            self.assertIn("permission denied", error)
+            self.assertTrue(bundle.exists())
+            bridge.stop()
+
+    def test_volume_success_only_marks_sent_after_last_part(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "bot.json"
+            path.write_text(json.dumps(self.config()), encoding="utf-8")
+            bridge = FeishuBridge(JobManager(), path=path)
+            files = [root / "report.zip.001", root / "report.zip.002"]
+            item = {"attempt": 0, "key": "root-key", "outbox_id": "delivery",
+                    "files": files, "part_index": 0, "original_name": "report.zip"}
+            bridge._send_next = Mock()
+            bridge.send_text = Mock()
+            def respond(ok):
+                bridge.sender = Mock()
+                bridge.sender.readAllStandardOutput.return_value = json.dumps({"ok": ok}).encode()
+                bridge.sender.readAllStandardError.return_value = b""
+                bridge.sender_output = b""
+                bridge.active_send = item
+                bridge._send_finished(0 if ok else 1, QProcess.ExitStatus.NormalExit)
+            with patch("UnifiedApp.unified_app.feishu_bot.finish_delivery") as finish:
+                respond(True)
+                finish.assert_not_called()
+                bridge.send_text.assert_not_called()
+                self.assertEqual(item["part_index"], 1)
+                self.assertEqual(item["args"], ["--file", "./report.zip.002"])
+                self.assertIs(bridge.queue.popleft(), item)
+                item["attempt"] = 2
+                respond(False)
+                self.assertEqual(finish.call_args.args, (path, "delivery", False))
+                bridge.send_text.assert_not_called()
+                finish.reset_mock()
+                respond(True)
+                finish.assert_called_once_with(path, "delivery", True)
+                self.assertIn("cat --", bridge.send_text.call_args.args[0])
+            bridge.stop()
+
+    def test_split_sender_uses_distinct_stable_keys_and_sends_merge_instructions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "bot.json"
+            path.write_text(json.dumps(self.config()), encoding="utf-8")
+            fake = root / "fake_cli.py"
+            fake.write_text(
+                "import sys,json,pathlib\n"
+                "with pathlib.Path(__file__).with_name('calls.jsonl').open('a',encoding='utf-8') as f:\n"
+                " f.write(json.dumps({'args':sys.argv[1:],'input':sys.stdin.read()})+'\\n')\n"
+                "print(json.dumps({'ok':True}))\n", encoding="utf-8")
+            bundle = root / "model & report.zip"
+            bundle.write_bytes(b"0123456789abcdef")
+            bridge = FeishuBridge(JobManager(), path=path)
+            bridge.prefix = [sys.executable, str(fake)]
+            with patch("UnifiedApp.unified_app.feishu_volumes.DIRECT_LIMIT", 10), patch(
+                    "UnifiedApp.unified_app.feishu_volumes.PART_SIZE", 8):
+                for _ in range(2):
+                    bridge._queue_bundle(bundle, "stable-delivery")
+                    bridge._send_next()
+                    loop = QEventLoop()
+                    poll = QTimer()
+                    poll.timeout.connect(lambda: loop.quit() if bridge.sender is None and not bridge.queue else None)
+                    poll.start(20)
+                    QTimer.singleShot(5000, loop.quit)
+                    loop.exec()
+                    poll.stop()
+                    self.assertIsNone(bridge.sender)
+                    self.assertFalse(bridge.queue)
+            calls = [json.loads(line) for line in (root / "calls.jsonl").read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(len(calls), 6)
+            def key(call):
+                args = call["args"]
+                return args[args.index("--idempotency-key") + 1]
+            self.assertNotEqual(key(calls[0]), key(calls[1]))
+            self.assertEqual(key(calls[0]), key(calls[3]))
+            self.assertEqual(key(calls[1]), key(calls[4]))
+            self.assertIn("./model & report.zip.001", calls[0]["args"])
+            self.assertIn("./model & report.zip.002", calls[1]["args"])
+            self.assertIn("cat --", calls[2]["input"])
             bridge.stop()
 
 
