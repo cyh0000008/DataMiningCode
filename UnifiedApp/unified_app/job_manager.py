@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import shlex
+import threading
 import time
 import uuid
 import zipfile
@@ -16,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Signal
+from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
 
 from . import config_writer
 from .job_spec import (
@@ -34,6 +35,7 @@ from .paths import AppSettings
 from .progress_parser import parse_line
 from .report_archive import archive_report, bundle_reports
 from .feishu_outbox import enqueue_bundle
+from . import feishu_base
 
 
 STATUS_QUEUED = "排队中"
@@ -94,6 +96,7 @@ class JobManager(QObject):
     job_log = Signal(str, str)
     job_finished = Signal(str)
     bundle_ready = Signal(str)
+    base_delivery_status = Signal(str, str)
 
     def __init__(self, max_concurrent: int = 3, parent=None) -> None:
         super().__init__(parent)
@@ -101,6 +104,36 @@ class JobManager(QObject):
         self._jobs: Dict[str, Job] = {}
         self._queue: List[str] = []
         self._running: Dict[str, Job] = {}
+        self._base_worker = None
+        self._base_timer = QTimer(self)
+        self._base_timer.setInterval(30_000)
+        self._base_timer.timeout.connect(self._poll_base_delivery)
+        self.base_delivery_status.connect(self._log_base_delivery)
+        self._base_timer.start()
+
+    def _log_base_delivery(self, job_id: str, detail: str) -> None:
+        message = f"[飞书多维表格] {detail}"
+        job = self._jobs.get(job_id)
+        if job is not None:
+            job.log_lines.append(message)
+            self.job_log.emit(job_id, message)
+        else:
+            print(message, flush=True)
+
+    def _poll_base_delivery(self) -> None:
+        if self._base_worker is not None and self._base_worker.is_alive():
+            return
+        if not feishu_base.settings_path().is_file():
+            return
+
+        def run():
+            try:
+                feishu_base.drain_queue(self.base_delivery_status.emit)
+            except Exception as exc:
+                self.base_delivery_status.emit("", "读取回填队列失败：" + feishu_base.safe_error_text(str(exc)))
+
+        self._base_worker = threading.Thread(target=run, daemon=True, name="feishu-base-delivery")
+        self._base_worker.start()
 
     # ------------------------------------------------------------------
     # public helpers
@@ -526,6 +559,13 @@ class JobManager(QObject):
         if source is None:
             return
         if job.kind == JOB_KIND_COMPARE:
+            if job.status == STATUS_SUCCESS:
+                try:
+                    if feishu_base.enqueue_comparison(source, job) is not None:
+                        self._log_base_delivery(source.id, "两份报告已加入自动回填队列。")
+                        self._poll_base_delivery()
+                except (OSError, ValueError, KeyError) as exc:
+                    self._log_base_delivery(source.id, "未加入回填队列：" + str(exc))
             if source.bundle_options is not None:
                 if job.status == STATUS_SUCCESS:
                     self._bundle_reports(source, job)

@@ -342,6 +342,33 @@ UnifiedApp/
 
 ## 飞书结果推送与远程运行
 
+### KPI 结果回填飞书多维表格
+
+通过桌面应用或飞书后台助手发起的 J6B/MMT 挖掘，在本次自动对比成功且同时生成 Bad Case XLSX 后，
+可自动向配置的数据表新增记录。`版本KPI报告`、`Bad Case列表` 分别上传对应工作簿。
+按任务填写车型、目标版本、动力形式、制动接口和统计起止日期，智驾等级为 J6B→L2、MMT→L2++。
+`是否进行KPI报告AI分析` 设为 `是`，两个 AI 分析内容字段留空。
+
+配置文件为 `~/.unified_mining_app/feishu_base.json`，由运行程序的用户保管，不随 Git 同步：
+
+```json
+{
+  "enabled": true,
+  "base_token": "实际多维表格 token",
+  "table_id": "实际目标表 ID",
+  "profile": "",
+  "vehicle_aliases": {"E2LB-2": "E2LB"}
+}
+```
+
+`profile` 留空使用飞书 CLI 默认配置，并以 `--as user` 向目标表写入。
+在 Ubuntu 部署时，将配置文件复制到对应普通用户的主目录，并使用同一 CLI 配置完成用户授权。
+可用 `lark-cli base +field-list --base-token <base_token> --table-id <table_id> --as user` 验证访问。
+附件和建记录还需该用户有表格编辑权限，CLI 应支持 `+record-upload-attachment` 和 `+record-batch-create`。
+
+待回填和已完成状态保存在 `~/.unified_mining_app/feishu_base_queue/`。回填失败不会影响本地报告或机器人 ZIP 推送。
+软件重启可继续补传已建记录的附件。如果建记录请求结果不确定，先在表中核对记录，再处理该队列项，避免重复建行。
+
 飞书机器人文件上传接口限制单文件不超过 30 MB。应用对超过 25 MB 的结果 ZIP 自动生成
 每卷不超过 20 MB 的 `.zip.001`、`.zip.002` 等分卷并逐卷发送，原始 ZIP 保持不变。
 全部分卷发送成功后才标记整包回传完成，并发送 Ubuntu/Windows PowerShell 合并方法。
