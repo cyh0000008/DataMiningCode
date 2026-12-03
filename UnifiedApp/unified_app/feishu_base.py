@@ -74,8 +74,9 @@ def enqueue_comparison(source, comparison):
     directory = config_path.parent / "feishu_base_queue"
     directory.mkdir(exist_ok=True)
     target = {key: config[key] for key in ("base_token", "table_id")}
-    target["profile"] = config.get("profile", "")
-    signature = json.dumps([target, fields, [(p, Path(p).stat().st_mtime_ns) for p in reports]], sort_keys=True)
+    # Preserve the queue key for the previous configuration when switching identity.
+    legacy_target = {**target, "profile": config.get("profile", "")}
+    signature = json.dumps([legacy_target, fields, [(p, Path(p).stat().st_mtime_ns) for p in reports]], sort_keys=True)
     path = directory / (hashlib.sha256(signature.encode()).hexdigest() + ".json")
     if not path.exists():
         _save(path, {"target": target, "fields": fields, "files": reports, "job_id": source.id})
@@ -83,11 +84,12 @@ def enqueue_comparison(source, comparison):
 
 
 def _call(target, action, args, cwd):
-    from .feishu_bot import cli_command
+    from .feishu_bot import PROFILE, cli_command, config_path, load_bot_config
 
-    profile = ["--profile", target["profile"]] if target.get("profile") else []
-    cmd = cli_command() + profile + ["base", action, "--base-token", target["base_token"],
-                                    "--table-id", target["table_id"], "--as", "user", *args]
+    bot = load_bot_config(config_path())
+    profile = bot.get("profile") or PROFILE
+    cmd = cli_command() + ["--profile", profile, "base", action, "--base-token", target["base_token"],
+                           "--table-id", target["table_id"], "--as", "bot", *args]
     result = subprocess.run(cmd, cwd=cwd, capture_output=True, check=False, timeout=900,
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if result.returncode:
@@ -165,7 +167,7 @@ def drain_queue(notify):
             item = json.loads(path.read_text(encoding="utf-8"))
             if item.get("sent") or item.get("creating") or item.get("retry_at", 0) > time.time():
                 continue
-            if any(item["target"].get(k, "") != config.get(k, "") for k in ("base_token", "table_id", "profile")):
+            if any(item["target"].get(k, "") != config.get(k, "") for k in ("base_token", "table_id")):
                 continue
             try:
                 deliver(path, item)

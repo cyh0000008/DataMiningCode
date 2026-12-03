@@ -7,6 +7,21 @@ from UnifiedApp.unified_app import feishu_base as base
 
 
 class BaseDeliveryTests(unittest.TestCase):
+    def test_cli_uses_existing_bot_profile_instead_of_base_user_profile(self):
+        from UnifiedApp.unified_app import feishu_bot
+
+        target = {"base_token": "base", "table_id": "tbl_test", "profile": "old-user"}
+        with patch.object(feishu_bot, "cli_command", return_value=["lark-cli"]), \
+             patch.object(feishu_bot, "config_path", return_value=Path("bot.json")), \
+             patch.object(feishu_bot, "load_bot_config", return_value={"profile": "existing-bot"}), \
+             patch.object(base.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = b'{"ok":true,"data":{}}'
+            base._call(target, "+field-list", [], Path.cwd())
+        argv = run.call_args.args[0]
+        self.assertEqual(argv[argv.index("--profile") + 1], "existing-bot")
+        self.assertEqual(argv[argv.index("--as") + 1], "bot")
+
     def test_record_matches_existing_table_convention(self):
         fields = base.record_fields("C1UL-2-TU27PV007", "Ver16.4.3", "20261123-20261126",
                                     "PHEV", "Fx", "j6b", {})

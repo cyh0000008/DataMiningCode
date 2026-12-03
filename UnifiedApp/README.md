@@ -356,15 +356,14 @@ UnifiedApp/
   "enabled": true,
   "base_token": "实际多维表格 token",
   "table_id": "实际目标表 ID",
-  "profile": "",
   "vehicle_aliases": {"E2LB-2": "E2LB"}
 }
 ```
 
-`profile` 留空使用飞书 CLI 默认配置，并以 `--as user` 向目标表写入。
-在 Ubuntu 部署时，将配置文件复制到对应普通用户的主目录，并使用同一 CLI 配置完成用户授权。
-可用 `lark-cli base +field-list --base-token <base_token> --table-id <table_id> --as user` 验证访问。
-附件和建记录还需该用户有表格编辑权限，CLI 应支持 `+record-upload-attachment` 和 `+record-batch-create`。
+回填复用「飞书挖掘助手」的 CLI 配置，以机器人身份 `--as bot` 向目标表写入。
+在 Ubuntu 部署时，把目标表配置复制到运行程序的普通用户主目录。机器人需开通多维表格字段读取、记录读取、新建和更新以及附件上传权限，并有目标表的编辑权限。
+可用 `lark-cli --profile datamining-bot base +field-list --base-token <base_token> --table-id <table_id> --as bot` 验证读取权限。如已另设机器人配置名，使用对应名称。
+CLI 需支持 `+record-upload-attachment` 和 `+record-batch-create`。
 
 待回填和已完成状态保存在 `~/.unified_mining_app/feishu_base_queue/`。回填失败不会影响本地报告或机器人 ZIP 推送。
 软件重启可继续补传已建记录的附件。如果建记录请求结果不确定，先在表中核对记录，再处理该队列项，避免重复建行。
