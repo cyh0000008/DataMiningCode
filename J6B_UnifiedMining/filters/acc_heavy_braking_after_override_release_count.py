@@ -7,6 +7,7 @@ import numpy as np
 from metric_utils import BaseMetric, MetricEvent, MetricResult, Segment, JERK_SMOOTHING_WINDOW_S, event_from_segment, jerk_from_acceleration, mask_to_segments, merge_short_gaps, result_from_events, time_window_moving_average
 from override_braking_torque import find_torque_braking_events
 from signal_preprocessor import SignalFrame
+from heavy_brake_necessity import review_heavy_brake
 
 
 class AccHeavyBrakingAfterOverrideReleaseCountMetric(BaseMetric):
@@ -62,10 +63,21 @@ class AccHeavyBrakingAfterOverrideReleaseCountMetric(BaseMetric):
             detect_braking, primary_end,
         )
         events: List[MetricEvent] = []
+        excluded = []
         for match in matches:
             seg = Segment(match["start_index"], match["end_index"])
             min_acc = match["min_acc"]
             min_jerk = match["min_jerk"]
+            review = review_heavy_brake(frame, min(seg.start, match["torque_onset_index"]), min_acc)
+            if review["necessary"]:
+                excluded.append(
+                    "必要重制动排除：%s，制动参考时刻 %.3fs，目标 %g，净距 %.2fm，"
+                    "闭合速度 %.2fm/s，所需减速度 %.2fm/s²，实际减速度 %.2fm/s²" % (
+                        review["reason"], review["brake_review_time_s"], review["target_id"], review["gap_m"],
+                        review["closing_speed_mps"], review["required_braking_mps2"], abs(min_acc),
+                    )
+                )
+                continue
             severity = round(
                 max(abs(min_acc) - abs(self.heavy_brake_accel_threshold), 0.0) * 50.0
                 + max(abs(min_jerk) - abs(self.heavy_brake_jerk_threshold), 0.0) * 25.0,
@@ -77,14 +89,16 @@ class AccHeavyBrakingAfterOverrideReleaseCountMetric(BaseMetric):
                 severity,
                 "heavy braking min_acc=%.3f min_jerk=%.3f torque=%s rate=%.1f change=%.1f"
                 % (min_acc, min_jerk, match["torque_type"], match["torque_rate"], match["torque_change"]),
-                {"min_acc": round(min_acc, 3), "min_jerk": round(min_jerk, 3),
+                {"necessity_review": review, "min_acc": round(min_acc, 3), "min_jerk": round(min_jerk, 3),
                  "release_timestamp": float(t[match["release_index"]]),
                  "torque_onset_time_s": float(t[match["torque_onset_index"]]),
                  "torque_confirm_time_s": float(t[match["torque_confirm_index"]]),
                  "torque_type": match["torque_type"], "torque_rate": match["torque_rate"],
                  "torque_change": match["torque_change"]},
             ))
-        return result_from_events(self.name, self.category, frame, len(events), events)
+        result = result_from_events(self.name, self.category, frame, len(events), events)
+        result.details.extend(excluded)
+        return result
 
 
 def create_metric() -> BaseMetric:

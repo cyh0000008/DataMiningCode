@@ -6,6 +6,7 @@ import numpy as np
 
 from metric_utils import BaseMetric, MetricEvent, MetricResult, JERK_SMOOTHING_WINDOW_S, event_from_segment, jerk_from_acceleration, mask_to_segments, merge_short_gaps, result_from_events, time_window_moving_average
 from signal_preprocessor import SignalFrame
+from heavy_brake_necessity import review_heavy_brake
 
 
 class AccHeavyBrakingCountMetric(BaseMetric):
@@ -31,6 +32,7 @@ class AccHeavyBrakingCountMetric(BaseMetric):
             accel < self.heavy_brake_accel_threshold,
         ))
         events: List[MetricEvent] = []
+        excluded = []
         for seg in mask_to_segments(
             frame.time_s,
             merge_short_gaps(frame.time_s, mask, self.merge_gap_s, barrier_mask=valid),
@@ -60,6 +62,16 @@ class AccHeavyBrakingCountMetric(BaseMetric):
             if decel_jump < self.decel_jump_threshold or decel_slope < self.decel_slope_threshold:
                 continue
 
+            review = review_heavy_brake(frame, seg.start, min_acc)
+            if review["necessary"]:
+                excluded.append(
+                    "必要重制动排除：%s，制动参考时刻 %.3fs，目标 %g，净距 %.2fm，"
+                    "闭合速度 %.2fm/s，所需减速度 %.2fm/s²，实际减速度 %.2fm/s²" % (
+                        review["reason"], review["brake_review_time_s"], review["target_id"], review["gap_m"],
+                        review["closing_speed_mps"], review["required_braking_mps2"], abs(min_acc),
+                    )
+                )
+                continue
             severity = round(
                 max(abs(min_acc) - abs(self.heavy_brake_accel_threshold), 0.0) * 50.0
                 + max(decel_jump - self.decel_jump_threshold, 0.0) * 25.0
@@ -76,12 +88,15 @@ class AccHeavyBrakingCountMetric(BaseMetric):
                     decel_slope,
                 ),
                 {
+                    "necessity_review": review,
                     "min_acc": round(min_acc, 3),
                     "decel_jump": round(decel_jump, 3),
                     "decel_slope": round(decel_slope, 3),
                 },
             ))
-        return result_from_events(self.name, self.category, frame, len(events), events)
+        result = result_from_events(self.name, self.category, frame, len(events), events)
+        result.details.extend(excluded)
+        return result
 
 
 def create_metric() -> BaseMetric:

@@ -181,3 +181,13 @@ PROFILE_SCREENING = {
     "curvature_min_acc": {"J6B": -2.5, "MMT": -2.0},
     "curvature_min_jerk": {"J6B": -2.5, "MMT": -2.0},
 }
+
+J6B_HEAVY_BRAKE_NECESSITY = {
+    "onset_threshold_mps2": -0.5,
+    "onset_lookback_s": 1.0,
+    "evidence_window_s": 0.30,
+    "minimum_evidence_s": 0.15,
+    "max_sample_gap_s": 0.10,
+    "minimum_demand_mps2": 2.0,
+    "peak_margin_mps2": 0.30,
+}

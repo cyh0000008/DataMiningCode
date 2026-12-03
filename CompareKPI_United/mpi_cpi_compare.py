@@ -1611,6 +1611,11 @@ def apply_metric_standards(
             "跟车刹停反应": "以0.3秒居中滑动平均后的纵向加速度首次≤−0.5 m/s²的时刻取TTC。",
             "制动跳变导致的实车加速度抖动": "用判定窗口内0.3秒居中滑动平均后的纵向加速度计算峰峰值。",
         }
+        if report_profile == "J6B" and metric_name in {"重制动", "Override后重制动"}:
+            ws.cell(row, 4).comment = Comment(
+                "排除经双车运动复核的必要重制动。复核使用制动前连续同一目标的车距及两车运动状态。Cut-in本身不会触发排除。",
+                "DataMining",
+            )
         if metric_name == "跟车刹停最大减速度":
             ws.cell(row, 4).value = METRIC_STANDARDS[metric_name]
             ws.cell(row, 4).comment = Comment(
