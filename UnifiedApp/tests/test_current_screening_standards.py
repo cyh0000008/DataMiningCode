@@ -73,7 +73,7 @@ class CurrentScreeningStandardsTests(unittest.TestCase):
                 self.assertEqual(standards["起步加速建立时间"], f"<={upper:g}s")
                 self.assertEqual(
                     standards["跟车起步舒适性"],
-                    "最大jerk<=2m/s3" if profile == "J6B" else "最大jerk<=1.5m/s3",
+                    "最大jerk<=3.2m/s3" if profile == "J6B" else "最大jerk<=2.7m/s3",
                 )
                 if profile == "MMT":
                     self.assertEqual(standards["绿灯起步舒适性"], "最大jerk<=2.5m/s3")

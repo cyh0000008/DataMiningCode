@@ -7,38 +7,7 @@ from pathlib import Path
 from typing import Optional
 import numpy as np
 
-DEFAULTS = {
-    "lookback_s": 8.0,
-    "alignment_tolerance_ms": 300.0,
-    "stationary_speed_mps": 0.15,
-    "stationary_hold_s": 0.50,
-    "prior_moving_speed_mps": 1.00,
-    "min_braking_duration_s": 0.80,
-    "min_control_samples": 20,
-    "unp_required_ratio": 0.95,
-    "smooth_window_s": 0.30,
-    "jerk_fit_window_s": 0.30,
-    "error_threshold_mps2": 0.35,
-    "residual_display_window_s": 1.20,
-    "actual_swing_window_s": 1.0,
-    "actual_swing_max_duration_s": 4.0,
-    "actual_swing_min_duration_s": 0.50,
-    "actual_swing_min_amplitude_mps2": 0.75,
-    "actual_swing_jerk_deadband_mps3": 0.80,
-    "actual_swing_min_direction_samples": 3,
-    "actual_turn_flank_s": 0.45,
-    "actual_turn_min_flank_mps2": 0.30,
-    "actuator_target_context_s": 0.15,
-    "control_max_gap_s": 0.15,
-    "max_control_samples_per_event": 2000,
-    "topic_folder_timeout_s": 60,
-    "recheck_local_neighbors_per_side": 4,
-    "topic_max_frame_chars": 2_000_000,
-    "topic_max_frames_per_file": 100_000,
-    "max_abs_input_acc_mps2": 50.0,
-    "max_bad_case_plots_each_group": 30,
-    "cross_folder_max_gap_s": 10.0,
-}
+from mining_common.calibration import STOP_JERK as DEFAULTS
 
 @dataclass
 class ControlSample:

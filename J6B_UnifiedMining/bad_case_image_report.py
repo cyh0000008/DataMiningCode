@@ -471,6 +471,18 @@ def draw_case_plot(frame: SignalFrame, case: CaseRow, output_path: Path, page_pa
         raise ValueError("没有可绘制的关键信号")
 
     evidence = build_evidence_panel(frame, case, mask) if page_panels is None else None
+    measure = case.values.get("screening_measure")
+    if (page_panels is None and case.values.get("acceleration_smoothing_window_s")
+            and measure in {"smoothed_decel_range", "ttc_at_ego_decel"}):
+        event_mask = (t >= case.start_s) & (t <= case.end_s)
+        field = "acceleration" if measure == "smoothed_decel_range" else "acceleration_total"
+        raw = frame.col(field).astype(float)[event_mask]
+        smoothed = time_window_moving_average(t[event_mask], raw, JERK_SMOOTHING_WINDOW_S)
+        curve = np.full(t.shape, np.nan)
+        curve[event_mask] = np.where(np.isfinite(raw), smoothed, np.nan)
+        panels.insert(0, PlotPanel("判定用纵向加速度", "m/s2", [
+            PlotLine("区间内加速度（0.3s平滑）", curve[mask], (226, 139, 29)),
+        ], thresholds=[("减速触发阈值", -0.5)] if measure == "ttc_at_ego_decel" else []))
     if evidence is not None:
         panels.insert(0, evidence)
     if len(panels) > 12:
@@ -531,6 +543,8 @@ def draw_plot_header(draw: ImageDraw.ImageDraw, fonts: FontSet, case: CaseRow, w
 def evidence_markers(case: CaseRow) -> List[Tuple[str, float]]:
     labels = {
         "value_time_s": "判定值时刻",
+        "shadow_risk_time_s": "风险出现时刻",
+        "shadow_brake_time_s": "自车持续减速起点",
         "low_time_s": "加速度谷值",
         "high_time_s": "加速度峰值",
         "accel_build_start_time_s": "加速度建立起点",
@@ -590,7 +604,7 @@ def build_evidence_panel(frame: SignalFrame, case: CaseRow, mask: np.ndarray) ->
         acceleration = frame.col("acceleration_total").astype(float)[window]
         values = np.full(t.shape, np.nan)
         values[window] = time_window_moving_average(t[window], acceleration, JERK_SMOOTHING_WINDOW_S)
-    elif measure == "max_abs_smoothed_acc" or (measure in {"min_acc", "max_acc"} and data.get("acceleration_smoothing_window_s")):
+    elif measure == "max_abs_smoothed_acc" or (measure in {"min_acc", "min_acc_dynamic", "max_acc"} and data.get("acceleration_smoothing_window_s")):
         acceleration = frame.col("acceleration_total").astype(float)[window]
         smoothed = time_window_moving_average(t[window], acceleration, JERK_SMOOTHING_WINDOW_S)
         values = np.full(t.shape, np.nan)
@@ -647,7 +661,8 @@ def build_evidence_panel(frame: SignalFrame, case: CaseRow, mask: np.ndarray) ->
             units = "m/s"
     thresholds = [
         (label, float(data[key])) for key, label in (
-            ("screening_lower", "筛选下限"), ("screening_upper", "筛选上限")
+            ("screening_lower", "筛选下限"), ("screening_upper", "筛选上限"),
+            ("shadow_old_limit", "旧口径下限")
         ) if data.get(key) is not None
     ]
     bad = np.zeros(t.shape, dtype=bool)
@@ -683,6 +698,12 @@ def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray) -> List
         acc_lines.append(PlotLine("加速度（0.3s平滑）", smoothed[mask], (226, 139, 29)))
     if acc_lines:
         panels.append(PlotPanel("纵向加速度", "m/s2", acc_lines))
+    if frame.has("vertical_acceleration") and np.any(np.isfinite(frame.col("vertical_acceleration")[mask])):
+        panels.append(PlotPanel(
+            "垂向加速度（路面激励）", "m/s2",
+            [PlotLine("IIMUVertAccPrim", frame.col("vertical_acceleration")[mask], (14, 116, 144))],
+            thresholds=[("排除下限", 8.31), ("排除上限", 11.31)],
+        ))
     if frame.has("acceleration"):
         jerk = jerk_from_acceleration(t, acceleration)
         panels.append(PlotPanel(

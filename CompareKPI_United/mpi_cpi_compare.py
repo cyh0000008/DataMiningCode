@@ -39,6 +39,7 @@ from datetime import datetime
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from mining_common.calibration import (FOLLOW_STOP_DYNAMICS, FOLLOW_START_JERK_LIMIT, JERK_INTENSITY, PROFILE_SCREENING, POWERTRAIN_RELEASE_THRESHOLDS, RELEASE_THRESHOLDS, powertrain_threshold)
 from mining_common.brake_interface import normalize_brake_interface, metric_matches_interface
 from typing import Any
 
@@ -128,90 +129,6 @@ POWERTRAIN_ICE = "ICE"
 POWERTRAIN_TYPES = (POWERTRAIN_ICE, POWERTRAIN_PHEV, POWERTRAIN_BEV, POWERTRAIN_EREV)
 DEFAULT_POWERTRAIN_TYPE = POWERTRAIN_PHEV
 
-RELEASE_THRESHOLDS = {
-    REPORT_PROFILE_J6B: {
-        "刹停顿挫": 30,
-        "制动跳变导致的实车加速度抖动": 500,
-        "起步最大加速度": 30,
-        "起步最大jerk": 30,
-        "初段建立时间": 30,
-        "起步加速建立时间": 10,
-        "弯道安全速度": 24,
-        "弯道限速最大减速度": 24,
-        "弯道限速减速舒适性": 16,
-        "坡道稳速抖动": 30,
-        "坡道控速稳定性": 20,
-        "坡道控速舒适性": 20,
-        "跟车刹停最大减速度": 24,
-        "跟车刹停距离": 8,
-        "跟车刹停舒适性": 12,
-        "跟车刹停反应": 24,
-        "跟车刹停风险": 12,
-        "跟车起步响应时延": 24,
-        "跟车起步舒适性": 16,
-        "溜车": 500,
-        "无前车稳速未达到SetSpeed": 200,
-        "不合理低速": 100,
-        "点刹": 80,
-        "重制动": 80,
-        "顿挫": 80,
-        "Override后顿挫": 500,
-        "Override后重制动": 500,
-        "行车断握手": 1000,
-        "进Override后顿挫": 500,
-        "起步顿挫": 320,
-    },
-    REPORT_PROFILE_MMT: {
-        "刹停顿挫": 30,
-        "制动跳变导致的实车加速度抖动": 500,
-        "起步最大加速度": 30,
-        "起步最大jerk": 30,
-        "初段建立时间": 30,
-        "起步加速建立时间": 10,
-        "弯道安全速度": 30,
-        "弯道限速最大减速度": 30,
-        "弯道限速减速舒适性": 20,
-        "坡道稳速抖动": 30,
-        "坡道控速稳定性": 20,
-        "坡道控速舒适性": 20,
-        "跟车刹停最大减速度": 30,
-        "跟车刹停距离": 10,
-        "跟车刹停舒适性": 15,
-        "跟车刹停反应": 30,
-        "跟车刹停风险": 15,
-        "跟车起步响应时延": 30,
-        "跟车起步舒适性": 20,
-        "红灯刹停距停止线距离": 30,
-        "红灯刹停舒适性": 10,
-        "绿灯起步响应时延": 15,
-        "绿灯起步最大加速度": 15,
-        "绿灯起步加速时间": 15,
-        "绿灯起步舒适性": 15,
-        "溜车": 500,
-        "无前车稳速未达到SetSpeed": 200,
-        "不合理低速": 100,
-        "点刹": 80,
-        "重制动": 100,
-        "顿挫": 100,
-        "Override后顿挫": 500,
-        "Override后重制动": 500,
-        "行车断握手": 1000,
-        "进Override后顿挫": 500,
-        "起步顿挫": 400,
-    },
-}
-POWERTRAIN_RELEASE_THRESHOLDS = {
-    powertrain: {
-        profile: dict(thresholds) for profile, thresholds in RELEASE_THRESHOLDS.items()
-    }
-    for powertrain in POWERTRAIN_TYPES
-}
-POWERTRAIN_RELEASE_THRESHOLDS[POWERTRAIN_ICE][REPORT_PROFILE_J6B].update(
-    {"顿挫": 70, "起步顿挫": 280}
-)
-POWERTRAIN_RELEASE_THRESHOLDS[POWERTRAIN_ICE][REPORT_PROFILE_MMT].update(
-    {"顿挫": 90, "起步顿挫": 360}
-)
 RELEASE_FONT_COLORS = {
     "可准出": "008000",
     "不满足准出": "FF0000",
@@ -276,13 +193,13 @@ METRIC_STANDARDS: dict[str, str] = {
     "坡道稳速抖动": "速度波动<=1m/s",
     "坡道控速稳定性": "|加速度|<=0.75m/s2",
     "坡道控速舒适性": "|jerk|<=1m/s3",
-    "跟车刹停最大减速度": ">=max(min(-初始速度(m/s)/5.5,-1.75),-4)-1m/s2",
+    "跟车刹停最大减速度": f"平滑峰值≥动态下限；动态下限=−max(旧下限幅值,初始制动需求+{FOLLOW_STOP_DYNAMICS['margin_mps2']:.2f}m/s²)；无法评估时沿用旧口径",
     "跟车刹停距离": "刹停完成时距前车距离：3.5~5m",
     "跟车刹停舒适性": ">=-2m/s3",
     "跟车刹停反应": "TTC>=2.5s",
     "跟车刹停风险": "TTC>=1.5s",
     "跟车起步响应时延": "<=2.5s",
-    "跟车起步舒适性": "最大jerk仅限上限：J6B≤2.0m/s3；MMT≤1.5m/s3",
+    "跟车起步舒适性": "最大jerk仅限上限：" + "；".join(f"{profile}≤{limit:g}m/s3" for profile, limit in FOLLOW_START_JERK_LIMIT.items()),
     "红灯刹停距停止线距离": "0~4m",
     "红灯刹停舒适性": ">=-2m/s3",
     "绿灯起步响应时延": "<=2.0s",
@@ -335,9 +252,10 @@ for _powertrain in POWERTRAIN_TYPES:
     for _profile in (REPORT_PROFILE_J6B, REPORT_PROFILE_MMT):
         _is_j6b = _profile == REPORT_PROFILE_J6B
         _is_ice = _powertrain == POWERTRAIN_ICE
-        _build_upper = (4.5 if _is_ice else 4.0) if _is_j6b else (4.0 if _is_ice else 3.5)
-        _fluct_upper = 0.6 if _is_ice else 0.3
-        _distance_range = "2.5~4.5m" if _is_j6b and _is_ice else "3~4m"
+        _build_upper = powertrain_threshold("stop2go_max_acc_time", _profile, _powertrain)
+        _fluct_upper = powertrain_threshold("slope_no_frnt_vel_fluct" if _is_j6b else "slope_no_front_scene", _profile, _powertrain)
+        _distance_lower, _distance_upper = powertrain_threshold("follow_stop_min_frntobj_dis", _profile, _powertrain)
+        _distance_range = f"{_distance_lower:g}~{_distance_upper:g}m"
         _standards = {
             "Override后重制动": (
                 "释放后200ms内扭矩突变和重制动开始；制动速率≥2500Nm/s且增≥120Nm或驱动速率≤-1500Nm/s且降≥80Nm；"
@@ -346,29 +264,34 @@ for _powertrain in POWERTRAIN_TYPES:
                 + "；突变后最多1s"
             ),
             "起步加速建立时间": f"<={_build_upper:g}s",
-            "跟车起步舒适性": f"最大jerk<={2.0 if _is_j6b else 1.5:g}m/s3",
+            "跟车起步舒适性": f"最大jerk<={FOLLOW_START_JERK_LIMIT[_profile]:g}m/s3",
             "坡道稳速抖动": (
                 f"车速半极差<={_fluct_upper:g}m/s" if _is_j6b
                 else f"仪表车速极差<={_fluct_upper:g}km/h"
             ),
-            "坡道控速稳定性": "0.3s滑动平均后|加速度|<=1m/s2" if _is_j6b else "|加速度|<=0.75m/s2",
-            "坡道控速舒适性": f"|jerk|<={1.5 if _is_j6b else 1.0:g}m/s3",
+            "坡道控速稳定性": ("0.3s滑动平均后" if _is_j6b else "") + f"|加速度|<={PROFILE_SCREENING['slope_no_frnt_acc'][_profile]:g}m/s2",
+            "坡道控速舒适性": f"|jerk|<={PROFILE_SCREENING['slope_no_frnt_jerk'][_profile]:g}m/s3",
             "跟车刹停距离": _distance_range,
             "弯道安全速度": (
                 "sqrt(1.0*R)-2 ~ sqrt(2.9*R)+2m/s；SetSpeed<=sqrt(1.0*R)不判bad"
             ),
-            "弯道限速最大减速度": f">={-2.5 if _is_j6b else -2:g}m/s2",
-            "弯道限速减速舒适性": f">={-2.5 if _is_j6b else -2:g}m/s3",
+            "弯道限速最大减速度": f">={PROFILE_SCREENING['curvature_min_acc'][_profile]:g}m/s2",
+            "弯道限速减速舒适性": f">={PROFILE_SCREENING['curvature_min_jerk'][_profile]:g}m/s3",
         }
         if not _is_j6b:
             _standards["绿灯起步舒适性"] = "最大jerk<=2.5m/s3"
         waveform = (
             "实际加速度0.3s平滑、0.3s拟合jerk；连续≥2个完整往返周期，"
             "每个方向各≥3点越过±0.8；候选>0.5s且≤4s；每周期1s内峰谷差≥0.75m/s²；"
-            "转折两侧0.45s内各变化≥0.30m/s²；正jerk≥9、负jerk≤-4、|jerk|P95≥3.5m/s³；"
-            "0.12s平滑减0.8s趋势的高通峰值≥0.4、RMS≥0.10m/s²；Ax不使用扭矩；"
-            "Fx另要求驱动/制动扭矩幅值≥80/120Nm，正/负jerk附近±0.18s内"
-            "驱动/制动扭矩上升速率≥1500/2500Nm/s"
+            "转折两侧0.45s内各变化≥0.30m/s²；"
+            f"正jerk≥{JERK_INTENSITY['min_positive_jerk_peak']:g}、负jerk≤{JERK_INTENSITY['max_negative_jerk_peak']:g}、"
+            f"|jerk|P95≥{JERK_INTENSITY['min_abs_jerk_p95']:g}m/s³；"
+            f"0.12s平滑减0.8s趋势的高通峰值≥{JERK_INTENSITY['min_highpass_accel_peak']:g}、"
+            f"RMS≥{JERK_INTENSITY['min_highpass_accel_rms']:.2f}m/s²；Ax不使用扭矩；"
+            f"Fx另要求驱动/制动扭矩幅值≥{JERK_INTENSITY['min_drive_torque_range']:g}/"
+            f"{JERK_INTENSITY['min_brake_torque_range']:g}Nm，正/负jerk附近±0.18s内"
+            f"驱动/制动扭矩上升速率≥{JERK_INTENSITY['min_drive_rate_peak_near_positive_jerk']:g}/"
+            f"{JERK_INTENSITY['min_brake_rate_peak_near_negative_jerk']:g}Nm/s"
         )
         _standards["刹停顿挫"] = "刹停前最多8s；" + waveform.split("；Ax不使用扭矩")[0] + "；Ax不使用任何扭矩条件"
         start_window = 3 if not _is_j6b and _is_ice else 1
@@ -1683,6 +1606,20 @@ def apply_metric_standards(
             r"^(?:PHEV/BEV|PHEV|BEV|EREV|ICE)\s*[:：]\s*", "", standard
         )
         metric_name = normalize(ws.cell(row, 2).value)
+        j6b_smoothed_decel = {
+            "跟车刹停最大减速度": "取判定区间内0.3秒居中滑动平均后的最小纵向加速度，与动态下限比较。",
+            "跟车刹停反应": "以0.3秒居中滑动平均后的纵向加速度首次≤−0.5 m/s²的时刻取TTC。",
+            "制动跳变导致的实车加速度抖动": "用判定窗口内0.3秒居中滑动平均后的纵向加速度计算峰峰值。",
+        }
+        if metric_name == "跟车刹停最大减速度":
+            ws.cell(row, 4).value = METRIC_STANDARDS[metric_name]
+            ws.cell(row, 4).comment = Comment(
+                "按双车运动估计首次风险时的制动需求。采用0.3秒平滑峰值，无法评估时沿用旧口径。",
+                "DataMining",
+            )
+        elif report_profile == "J6B" and metric_name in j6b_smoothed_decel:
+            ws.cell(row, 4).comment = Comment(j6b_smoothed_decel[metric_name], "DataMining")
+
         if metric_name in {"坡道控速稳定性", "弯道限速最大减速度", "起步最大加速度",
                            "起步加速建立时间", "绿灯起步最大加速度"}:
             ws.cell(row, 4).comment = Comment(

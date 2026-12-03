@@ -1,15 +1,18 @@
 import math
 from typing import Callable, Dict, List
 from longitudinal_preprocessor import is_front_clear
-from powertrain_utils import get_powertrain_type, value_for_powertrain
+from powertrain_utils import get_powertrain_type
+
+
+from pathlib import Path as CalibrationPath
+import sys as calibration_sys
+calibration_sys.path.insert(0, str(CalibrationPath(__file__).resolve().parents[1]))
+from mining_common.calibration import powertrain_threshold
 
 
 def slope_speed_threshold(frames: List[Dict]) -> float:
     """SetSpeed deviation threshold in m/s, matching the slope fluctuation KPI."""
-    return value_for_powertrain(
-        get_powertrain_type(frames), ice_value=0.6, phev_value=0.3,
-        bev_value=0.3, erev_value=0.3,
-    )
+    return powertrain_threshold("slope_no_front_scene", "MMT", get_powertrain_type(frames))
 
 
 def find_steady_slope_segments(

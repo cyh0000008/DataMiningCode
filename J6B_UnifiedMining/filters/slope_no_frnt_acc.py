@@ -3,7 +3,14 @@ from __future__ import annotations
 from typing import List
 
 from metric_utils import BaseMetric, MetricEvent, MetricResult, event_from_segment, find_scene_segments, measure_segment, result_from_events, severity_outside, within_bounds
+from metric_utils import road_excitation_clear_segments
 from signal_preprocessor import SignalFrame
+
+
+from pathlib import Path as CalibrationPath
+import sys as calibration_sys
+calibration_sys.path.insert(0, str(CalibrationPath(__file__).resolve().parents[2]))
+from mining_common.calibration import PROFILE_SCREENING
 
 
 class SlopeNoFrntAccMetric(BaseMetric):
@@ -13,12 +20,13 @@ class SlopeNoFrntAccMetric(BaseMetric):
     scene = "slope_no_front"
     measure = "max_abs_smoothed_acc"
     lower = None
-    upper = 1.0
+    upper = PROFILE_SCREENING["slope_no_frnt_acc"]["J6B"]
     severity_base = 1.0
     bad_when_missing = False
 
     def evaluate(self, frame: SignalFrame) -> MetricResult:
         segments = find_scene_segments(frame, self.scene, powertrain_type=self.powertrain_type)
+        segments = road_excitation_clear_segments(frame, segments)
         events: List[MetricEvent] = []
         measured = 0
         for seg in segments:

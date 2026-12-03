@@ -186,7 +186,7 @@ event = metric.evaluate(follow).events[0]
 case = CaseRow(2, metric.name, "synthetic", 0., 12., 1., "", event.values)
 panel = build_evidence_panel(follow, case, np.ones(n, dtype=bool))
 assert panel.lines[0].values[20] == 3.
-assert np.flatnonzero(panel.highlight).tolist() == [20]
+assert np.flatnonzero(panel.highlight).tolist() == [21]
 panels = build_panels(follow, metric.name, np.ones(n, dtype=bool))
 assert any(
     line.label == "Cut-in TTC" and p.unit == "s"

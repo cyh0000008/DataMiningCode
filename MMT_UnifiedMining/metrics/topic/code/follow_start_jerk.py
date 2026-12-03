@@ -10,6 +10,10 @@ current_dir = os.path.abspath(os.getcwd())
 parent_dir = os.path.dirname(current_dir)
 sys.path.append(parent_dir)
 import longitudinal_preprocessor as lonprepro
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
+from mining_common.calibration import FOLLOW_START_JERK_LIMIT
 
 
 def _is_non_straight_driving_scene(unp_frame_data: Dict) -> bool:
@@ -99,7 +103,7 @@ def _core_process(comprehensive_frames: List[Dict]) -> Tuple[bool, List[str], Di
     return (check_result, jerk_values, case_statistics)
 
 def _check_max_jerk_valid(result_values: Optional[Dict]) -> bool:
-    C_jerk_upper_bound = 1.5
+    C_jerk_upper_bound = FOLLOW_START_JERK_LIMIT["MMT"]
 
     if result_values["max_jerk"] <= C_jerk_upper_bound:
         return True
@@ -107,7 +111,7 @@ def _check_max_jerk_valid(result_values: Optional[Dict]) -> bool:
         return False
     
 def _cal_severity_score(result_values: Optional[Dict]) -> float:
-    C_jerk_upper_bound = 1.5
+    C_jerk_upper_bound = FOLLOW_START_JERK_LIMIT["MMT"]
 
     if result_values["max_jerk"] <= C_jerk_upper_bound:
         return 0.0

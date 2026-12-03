@@ -13,6 +13,12 @@ sys.path.append(parent_dir)
 import longitudinal_preprocessor as lonprepro
 
 
+from pathlib import Path as CalibrationPath
+import sys as calibration_sys
+calibration_sys.path.insert(0, str(CalibrationPath(__file__).resolve().parents[4]))
+from mining_common.calibration import powertrain_threshold
+
+
 def _is_non_straight_driving_scene(unp_frame_data: Dict) -> bool:
     return lonprepro.is_non_straight_driving_scene(unp_frame_data)
 
@@ -68,8 +74,8 @@ def __run_haoran_data_run__(comprehensive_frames: List[Dict]) -> Tuple[bool, Lis
 def _core_process(comprehensive_frames: List[Dict]) -> Tuple[bool, List[str], Dict]:  # 修复7：改为Any，兼容字符串/字典
 
     check_result: bool = False
-    dis_lower_bound = 3.0
-    dis_upper_bound = 4.0
+    powertrain_type = comprehensive_frames[0].get("_powertrain_type", "PHEV") if comprehensive_frames else "PHEV"
+    dis_lower_bound, dis_upper_bound = powertrain_threshold("follow_stop_min_frntobj_dis", "MMT", powertrain_type)
 
     # 3. 查找所有连续风险段落（基于_unp_planning_info的段落顺序）
     risk_segments = _find_risk_segments(comprehensive_frames)

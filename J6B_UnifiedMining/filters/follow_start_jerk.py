@@ -3,7 +3,13 @@ from __future__ import annotations
 from typing import List
 
 from metric_utils import BaseMetric, MetricEvent, MetricResult, event_from_segment, find_scene_segments, measure_segment, result_from_events, severity_outside, within_bounds
+from metric_utils import road_excitation_clear_segments
 from signal_preprocessor import SignalFrame
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from mining_common.calibration import FOLLOW_START_JERK_LIMIT
 
 
 class FollowStartJerkMetric(BaseMetric):
@@ -13,7 +19,7 @@ class FollowStartJerkMetric(BaseMetric):
     scene = "follow_start"
     measure = "max_jerk"
     lower = None
-    upper = 2.0
+    upper = FOLLOW_START_JERK_LIMIT["J6B"]
     severity_base = 1.0
     bad_when_missing = False
 
@@ -21,6 +27,7 @@ class FollowStartJerkMetric(BaseMetric):
         segments = find_scene_segments(
             frame, self.scene, require_ego_start_before_override=True,
         )
+        segments = road_excitation_clear_segments(frame, segments)
         events: List[MetricEvent] = []
         measured = 0
         for seg in segments:

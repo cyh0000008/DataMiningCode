@@ -3,7 +3,14 @@ from __future__ import annotations
 from typing import List
 
 from metric_utils import BaseMetric, MetricEvent, MetricResult, event_from_segment, find_scene_segments, measure_segment, result_from_events, severity_outside, within_bounds
+from metric_utils import road_excitation_clear_segments
 from signal_preprocessor import SignalFrame
+
+
+from pathlib import Path as CalibrationPath
+import sys as calibration_sys
+calibration_sys.path.insert(0, str(CalibrationPath(__file__).resolve().parents[2]))
+from mining_common.calibration import PROFILE_SCREENING
 
 
 class CurvatureMinJerkMetric(BaseMetric):
@@ -12,13 +19,14 @@ class CurvatureMinJerkMetric(BaseMetric):
     required_fields = ("time_s", "acceleration_total")
     scene = "curvature"
     measure = "min_jerk"
-    lower = -2.5
+    lower = PROFILE_SCREENING["curvature_min_jerk"]["J6B"]
     upper = None
     severity_base = 1.0
     bad_when_missing = False
 
     def evaluate(self, frame: SignalFrame) -> MetricResult:
         segments = find_scene_segments(frame, self.scene)
+        segments = road_excitation_clear_segments(frame, segments)
         events: List[MetricEvent] = []
         measured = 0
         for seg in segments:

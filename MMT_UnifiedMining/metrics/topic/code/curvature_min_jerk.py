@@ -12,6 +12,12 @@ sys.path.append(parent_dir)
 import longitudinal_preprocessor as lonprepro
 
 
+from pathlib import Path as CalibrationPath
+import sys as calibration_sys
+calibration_sys.path.insert(0, str(CalibrationPath(__file__).resolve().parents[4]))
+from mining_common.calibration import PROFILE_SCREENING
+
+
 def _is_non_straight_driving_scene(unp_frame_data: Dict) -> bool:
     return lonprepro.is_non_straight_driving_scene(unp_frame_data)
 
@@ -98,7 +104,7 @@ def _core_process(comprehensive_frames: List[Dict]) -> Tuple[bool, List[str], Di
     return (check_result, jerk_values, case_statistics)
     
 def _check_min_curv_jerk_valid(result_values: Optional[Dict]) -> bool:
-    C_min_jerk = -2
+    C_min_jerk = PROFILE_SCREENING["curvature_min_jerk"]["MMT"]
 
     min_jerk = result_values["min_jerk_value"]
 
@@ -108,7 +114,7 @@ def _check_min_curv_jerk_valid(result_values: Optional[Dict]) -> bool:
         return False
     
 def _cal_severity_score(result_values: Optional[Dict]) -> float:
-    C_min_jerk = -2
+    C_min_jerk = PROFILE_SCREENING["curvature_min_jerk"]["MMT"]
 
     min_jerk = result_values["min_jerk_value"]
 

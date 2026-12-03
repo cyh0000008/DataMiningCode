@@ -4,7 +4,7 @@ from typing import List
 
 import numpy as np
 
-from metric_utils import BaseMetric, MetricEvent, MetricResult, result_from_events
+from metric_utils import BaseMetric, MetricEvent, MetricResult, JERK_SMOOTHING_WINDOW_S, result_from_events, time_window_moving_average
 from signal_preprocessor import SignalFrame
 
 
@@ -54,7 +54,13 @@ class AccBrakeRapidToggleDecelJumpCountMetric(BaseMetric):
             if not np.all(valid[return_index : end + 1]):
                 index = end + 1
                 continue
-            decel_range = float(np.nanmax(accel[start : end + 1]) - np.nanmin(accel[start : end + 1]))
+            raw = accel[start : end + 1]
+            smoothed = time_window_moving_average(t[start : end + 1], raw, JERK_SMOOTHING_WINDOW_S)
+            measured = smoothed[np.isfinite(raw) & np.isfinite(smoothed)]
+            if measured.size < 2:
+                index = return_index + 1
+                continue
+            decel_range = float(np.ptp(measured))
             if decel_range > self.decel_range_threshold:
                 severity = round(decel_range - self.decel_range_threshold, 3)
                 events.append(MetricEvent(
@@ -62,7 +68,13 @@ class AccBrakeRapidToggleDecelJumpCountMetric(BaseMetric):
                     end_s=float(t[end]),
                     severity=severity,
                     message="brake request toggled 2-1-2 with decel range %.3f" % decel_range,
-                    values={"decel_range": round(decel_range, 3)},
+                    values={
+                        "decel_range": round(decel_range, 3),
+                        "screening_measure": "smoothed_decel_range",
+                        "screening_value": decel_range,
+                        "screening_upper": self.decel_range_threshold,
+                        "acceleration_smoothing_window_s": JERK_SMOOTHING_WINDOW_S,
+                    },
                 ))
             index = return_index + 1
         return result_from_events(self.name, self.category, frame, len(events), events)

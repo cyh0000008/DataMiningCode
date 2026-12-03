@@ -2,12 +2,7 @@
 import numpy as np
 from mining_common.stop_jerk import moving_average, fitted_jerk, max_rolling_range
 
-PARAMETERS = dict(min_complete_cycles=2, min_positive_jerk_peak=9.0,
-                  max_negative_jerk_peak=-4.0, min_abs_jerk_p95=3.5,
-                  min_highpass_accel_peak=0.4, min_highpass_accel_rms=0.10,
-                  min_drive_torque_range=80.0, min_brake_torque_range=120.0,
-                  min_drive_rate_peak_near_positive_jerk=1500.0,
-                  min_brake_rate_peak_near_negative_jerk=2500.0)
+from mining_common.calibration import JERK_INTENSITY as PARAMETERS
 
 
 def repeated_jerk_events(times, acceleration, valid, *, interface="Ax", drive=None, brake=None,

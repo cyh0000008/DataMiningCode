@@ -19,6 +19,12 @@ STOP2GO_START_TARGET_SPEED_MPS = 3.33
 STOP2GO_ACCEL_BUILD_START_THRESHOLD_MPS2 = 0.2
 
 
+from pathlib import Path as CalibrationPath
+import sys as calibration_sys
+calibration_sys.path.insert(0, str(CalibrationPath(__file__).resolve().parents[1]))
+from mining_common.calibration import powertrain_threshold
+
+
 @dataclass(frozen=True)
 class Segment:
     start: int
@@ -529,6 +535,20 @@ def find_scene_segments(
     )
 
 
+def road_excitation_clear_segments(frame: SignalFrame, segments: List[Segment]) -> List[Segment]:
+    """Exclude a scene if it overlaps a vertical-acceleration trigger ±2.5 s."""
+    if "road_excitation_trigger" not in getattr(frame, "fields", {}):
+        return segments
+    times = frame.time_s
+    triggers = times[frame.col("road_excitation_trigger") == 1]
+    clean = []
+    for segment in segments:
+        first = np.searchsorted(triggers, times[segment.start] - 2.5)
+        if first == len(triggers) or triggers[first] > times[segment.end] + 2.5:
+            clean.append(segment)
+    return clean
+
+
 def _find_scene_segments_uncached(
     frame: SignalFrame, scene: str, minimum_observation_s: Optional[float] = None,
     require_ego_start_before_override: bool = False,
@@ -697,9 +717,7 @@ def slope_no_front_segments(frame: SignalFrame, powertrain_type: str = "PHEV") -
     from powertrain_utils import value_for_powertrain
 
     min_duration_s = 5.0
-    speed_threshold = value_for_powertrain(
-        powertrain_type, ice_value=0.6, phev_value=0.3, bev_value=0.3, erev_value=0.3,
-    )
+    speed_threshold = powertrain_threshold("slope_no_front_scene", "J6B", powertrain_type)
     excursion_observation_s = 2.0
     speed = frame.col("ego_speed_mps", 0.0).astype(float)
     set_speed = frame.col("set_speed", np.inf).astype(float)

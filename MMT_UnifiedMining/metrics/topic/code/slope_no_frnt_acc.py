@@ -14,6 +14,12 @@ sys.path.append(parent_dir)
 import longitudinal_preprocessor as lonprepro
 
 
+from pathlib import Path as CalibrationPath
+import sys as calibration_sys
+calibration_sys.path.insert(0, str(CalibrationPath(__file__).resolve().parents[4]))
+from mining_common.calibration import PROFILE_SCREENING
+
+
 def _is_non_straight_driving_scene(unp_frame_data: Dict) -> bool:
     return lonprepro.is_non_straight_driving_scene(unp_frame_data)
 
@@ -87,7 +93,7 @@ def _core_process(comprehensive_frames: List[Dict]) -> Tuple[bool, List[str], Di
     return (check_result, jerk_values, case_statistics)
 
 def _check_max_acc_val_valid(result_values: Optional[Dict]) -> bool:
-    C_acc_val_upper_bound = 0.75
+    C_acc_val_upper_bound = PROFILE_SCREENING["slope_no_frnt_acc"]["MMT"]
 
     if abs(result_values["max_acc_chassis_val"]) <= C_acc_val_upper_bound:
         return True
@@ -95,7 +101,7 @@ def _check_max_acc_val_valid(result_values: Optional[Dict]) -> bool:
         return False
     
 def _cal_severity_score(result_values: Optional[Dict]) -> float:
-    C_acc_val_upper_bound = 0.75
+    C_acc_val_upper_bound = PROFILE_SCREENING["slope_no_frnt_acc"]["MMT"]
 
     if abs(result_values["max_acc_chassis_val"]) <= C_acc_val_upper_bound:
         return 0.0

@@ -63,6 +63,32 @@ def __run_haoran_data_run__(comprehensive_frames: List[Dict]) -> Tuple[bool, Lis
     return check_result, result_dict, case_Statistics
 
 # ------------------------------ 核心处理函数（单文件夹立即处理） ------------------------------
+from acceleration_smoothing import smooth_samples
+
+
+def _shadow_comparison(segment, old_limit, peak, peak_time_ms):
+    from mining_common.follow_stop_shadow import compare_follow_stop
+    rows = {}
+    for frame in segment:
+        chassis = frame.get("matched_chassis") or {}
+        fusion = frame.get("matched_fusion") or {}
+        stamp = lonprepro._get_unp_chassis_meta_time(frame.get("unp_frame_data") or {})
+        if stamp is not None:
+            rows[stamp] = (chassis, fusion)
+    curve = smooth_samples((stamp, chassis.get("accleration_on_wheel"))
+                           for stamp, (chassis, _) in rows.items())
+    samples = ((stamp / 1000., chassis.get("vehicle_speed_average"), fusion.get("closest_obj_vel"),
+                fusion.get("closest_obj_x"), fusion.get("closest_obj_acc"), fusion.get("closest_obj_id"),
+                curve[stamp]) for stamp, (chassis, fusion) in rows.items() if stamp in curve)
+    if not curve:
+        return dict(status="无法评估：无有效自车加速度", old_limit=old_limit)
+    smooth_peak_time = min(curve, key=curve.get)
+    result = compare_follow_stop(samples, old_limit, curve[smooth_peak_time], smooth_peak_time / 1000.)
+    result.update(old_peak=peak, old_peak_time_s=peak_time_ms / 1000., old_bad=peak < old_limit)
+    result.update(window_start_s=min(curve) / 1000., window_end_s=max(curve) / 1000.)
+    return result
+
+
 def _core_process(comprehensive_frames: List[Dict]) -> Tuple[bool, List[str], Dict]:  # 修复7：改为Any，兼容字符串/字典
 
     check_result: bool = False
@@ -84,13 +110,26 @@ def _core_process(comprehensive_frames: List[Dict]) -> Tuple[bool, List[str], Di
         print(f"处理第 {i+1} 个风险段落（含 {len(segment)} 个unp段落）")
         (min_acc, min_acc_time, start_vel) = _calc_segment_min_acc(segment)
         if min_acc is not None:
-            if _check_max_acc_valid(min_acc,start_vel) is not True:
+            old_limit = max(min(-start_vel / 5.5, -1.75), -4.0) - 1.0
+            from mining_common.follow_stop_shadow import format_comparison
+
+            comparison = _shadow_comparison(segment, old_limit, min_acc, min_acc_time)
+            applied_limit = comparison.get("new_limit", old_limit)
+            if "new_limit" in comparison:
+                min_acc = comparison["actual_peak"]
+                min_acc_time = comparison["peak_time_s"] * 1000.
+            bad = min_acc < applied_limit
+            comparison.update(applied_limit=applied_limit, applied_bad=bad,
+                              applied_rule="动态下限" if "new_limit" in comparison else "旧下限回退")
+            min_acc_values.append(format_comparison(comparison))
+            if bad:
                 case_statistics["Bad Case"] += 1
-                case_statistics["Severity Score"] = max(case_statistics["Severity Score"], _cal_severity_score(min_acc,start_vel))
+                case_statistics["Severity Score"] = max(
+                    case_statistics["Severity Score"], (applied_limit - min_acc) / 2.0 * 100.0)
                 check_result = True
-                min_acc_values.append(f"[Dec Dangerous! time:{min_acc_time} , acc:{min_acc:.6f}, start_vel: {start_vel:.6f}, target_id:{target_id}]")
-            else:
-                min_acc_values.append(f"[time:{min_acc_time} , acc:{min_acc:.6f}, start_vel: {start_vel:.6f}, target_id:{target_id}]")
+            label = "Dec Dangerous! " if bad else ""
+            min_acc_values.append(f"[{label}time:{min_acc_time}, acc:{min_acc:.6f}, "
+                                  f"start_vel:{start_vel:.6f}, target_id:{target_id}]")
 
     return (check_result, min_acc_values, case_statistics)
 

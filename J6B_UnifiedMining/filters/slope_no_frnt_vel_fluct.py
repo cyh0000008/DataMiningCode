@@ -4,7 +4,12 @@ from typing import List
 
 from metric_utils import BaseMetric, MetricEvent, MetricResult, event_from_segment, find_scene_segments, measure_segment, result_from_events, severity_outside, within_bounds
 from signal_preprocessor import SignalFrame
-from powertrain_utils import value_for_powertrain
+
+
+from pathlib import Path as CalibrationPath
+import sys as calibration_sys
+calibration_sys.path.insert(0, str(CalibrationPath(__file__).resolve().parents[2]))
+from mining_common.calibration import powertrain_threshold
 
 
 class SlopeNoFrntVelFluctMetric(BaseMetric):
@@ -30,7 +35,7 @@ class SlopeNoFrntVelFluctMetric(BaseMetric):
                 continue
             measured += 1
             lower = self.lower
-            upper = value_for_powertrain(self.powertrain_type, ice_value=0.6, phev_value=0.3, bev_value=0.3, erev_value=0.3)
+            upper = powertrain_threshold("slope_no_frnt_vel_fluct", "J6B", self.powertrain_type)
             if self.measure == "min_acc_dynamic":
                 lower = extra.get("dynamic_lower", lower)
             if self.measure == "curvature_min_speed":

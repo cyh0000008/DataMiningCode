@@ -9,7 +9,13 @@ current_dir = os.path.abspath(os.getcwd())
 parent_dir = os.path.dirname(current_dir)
 sys.path.append(parent_dir)
 import longitudinal_preprocessor as lonprepro
-from powertrain_utils import get_powertrain_type, value_for_powertrain
+from powertrain_utils import get_powertrain_type
+
+
+from pathlib import Path as CalibrationPath
+import sys as calibration_sys
+calibration_sys.path.insert(0, str(CalibrationPath(__file__).resolve().parents[4]))
+from mining_common.calibration import powertrain_threshold
 
 
 def _is_non_straight_driving_scene(unp_frame_data: Dict) -> bool:
@@ -86,7 +92,7 @@ def _core_process(comprehensive_frames: List[Dict]) -> Tuple[bool, List[str], Di
     }
 
     powertrain_type = get_powertrain_type(comprehensive_frames)
-    MAX_DURATION_THRESHOLD = value_for_powertrain(powertrain_type, ice_value=1.7, phev_value=1.5, bev_value=1.5, erev_value=1.5)
+    MAX_DURATION_THRESHOLD = powertrain_threshold("traffic_light_stop2go_time", "MMT", powertrain_type)
 
     C_velocity_threshold = 0.2  # 车速阈值：0.2m/s
     for idx, segment in enumerate(risk_segments):

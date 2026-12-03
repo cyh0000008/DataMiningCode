@@ -42,15 +42,15 @@ class AccTorqueJerkinessCountMetric(BaseMetric):
     max_base_event_duration_s = 2.00
     peak_match_window_s = 0.18
     transient_pad_s = 0.20
-    min_positive_jerk_peak = 9.0
-    max_negative_jerk_peak = -4.0
-    min_abs_jerk_p95 = 3.5
-    min_highpass_acc_rms = 0.10
-    min_highpass_acc_peak = 0.4
-    min_drive_torque_range = 80.0
-    min_brake_torque_range = 120.0
-    min_drive_rate_peak_near_positive_jerk = 1500.0
-    min_brake_rate_peak_near_negative_jerk = 2500.0
+    min_positive_jerk_peak = PARAMETERS["min_positive_jerk_peak"]
+    max_negative_jerk_peak = PARAMETERS["max_negative_jerk_peak"]
+    min_abs_jerk_p95 = PARAMETERS["min_abs_jerk_p95"]
+    min_highpass_acc_rms = PARAMETERS["min_highpass_accel_rms"]
+    min_highpass_acc_peak = PARAMETERS["min_highpass_accel_peak"]
+    min_drive_torque_range = PARAMETERS["min_drive_torque_range"]
+    min_brake_torque_range = PARAMETERS["min_brake_torque_range"]
+    min_drive_rate_peak_near_positive_jerk = PARAMETERS["min_drive_rate_peak_near_positive_jerk"]
+    min_brake_rate_peak_near_negative_jerk = PARAMETERS["min_brake_rate_peak_near_negative_jerk"]
     min_direction_samples = 3
 
     def evaluate(self, frame: SignalFrame) -> MetricResult:

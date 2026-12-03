@@ -268,6 +268,9 @@ def problem_annotations(detail: str, pipeline: str, origin: float):
     points = [float(value) / 1000.0 - origin for value in
               re.findall(rf"\[BadPoint\s+time_ms={number}\]", detail)]
     for entry in re.findall(r"\[([^\[\]]+)\]", detail):
+        if entry.startswith("跟停双口径 "):
+            points.extend(float(value) - origin for value in re.findall(
+                rf"\b(?:risk_time_s|brake_time_s|peak_time_s)={number}", entry))
         if "Dangerous!" in entry or entry.startswith("刹停顿挫 "):
             points.extend(float(value) / 1000.0 - origin for value in
                           re.findall(rf"\b(?:{'|'.join(fields)})\s*[:=]\s*{number}", entry))
@@ -397,6 +400,16 @@ def embed_plots(sheet: Any, rows: list[dict], load_series: Callable[[dict], tupl
             ]
             spans, markers = problem_annotations(str(row["detail_content"]), row["pipeline_type"],
                                                  row.get("plot_origin_s", 0.0))
+            if row.get("metric_name") == "follow_stop_max_acc" and row["pipeline_type"] == "topic":
+                origin = row.get("plot_origin_s", 0.0)
+                for entry in re.findall(r"\[跟停双口径 ([^\]]+)\]", str(row["detail_content"])):
+                    fields = dict(re.findall(r"(\w+)=(-?\d+(?:\.\d+)?)", entry))
+                    if not {"window_start_s", "window_end_s"} <= fields.keys():
+                        continue
+                    axis = np.array([float(fields[k]) - origin for k in ("window_start_s", "window_end_s")])
+                    for key, label in (("old_limit", "Previous limit"), ("new_limit", "Dynamic limit")):
+                        if key in fields:
+                            series.insert(1, PlotSeries(label, "m/s2", axis, np.full(2, float(fields[key]))))
             draw_overview(series, f"{row['output_prefix']} | {Path(row['folder_path']).name}", spans, path, markers)
             image = ExcelImage(path)
             scale = min(880 / image.width, 520 / image.height)

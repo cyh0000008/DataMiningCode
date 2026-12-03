@@ -52,9 +52,9 @@ if sys.argv[1] == "J6B":
     from signal_preprocessor import SignalFrame
     metric = module.create_metric()
     frame = SignalFrame("synthetic", "", {}, {"time_s": np.array([0., 10.])}, {})
-    assert metric.lower is None and metric.upper == 2.
+    assert metric.lower is None and metric.upper == 3.2
     for value, bad in ((-0.1, False), (0., False), (.5, False), (.999, False),
-                       (1., False), (2., False), (2.01, True)):
+                       (1., False), (3.2, False), (3.21, True)):
         with patch.object(module, "find_scene_segments", return_value=[Segment(0, 1)]), \
              patch.object(module, "measure_segment", return_value=(value, 1., {})):
             result = metric.evaluate(frame)
@@ -62,12 +62,12 @@ if sys.argv[1] == "J6B":
         assert abs(result.severity_score - (1. if bad else 0.)) < 1e-8
         if bad:
             assert result.events[0].values["screening_lower"] is None
-            assert result.events[0].values["screening_upper"] == 2.
+            assert result.events[0].values["screening_upper"] == 3.2
 else:
     sys.path.insert(0, str(Path.cwd() / "metrics" / "topic" / "code"))
     import follow_start_jerk as module
     for value, valid in ((-0.1, True), (0., True), (.5, True), (.999, True),
-                         (1., True), (1.5, True), (1.51, False)):
+                         (1., True), (2.7, True), (2.71, False)):
         measured = {"max_jerk": value}
         assert module._check_max_jerk_valid(measured) is valid
         assert abs(module._cal_severity_score(measured) - (0. if valid else 1.)) < 1e-8

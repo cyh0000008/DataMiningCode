@@ -10,7 +10,13 @@ current_dir = os.path.abspath(os.getcwd())
 parent_dir = os.path.dirname(current_dir)
 sys.path.append(parent_dir)
 import longitudinal_preprocessor as lonprepro
-from powertrain_utils import get_powertrain_type, value_for_powertrain
+from powertrain_utils import get_powertrain_type
+
+
+from pathlib import Path as CalibrationPath
+import sys as calibration_sys
+calibration_sys.path.insert(0, str(CalibrationPath(__file__).resolve().parents[4]))
+from mining_common.calibration import powertrain_threshold
 
 
 def _is_non_straight_driving_scene(unp_frame_data: Dict) -> bool:
@@ -70,7 +76,7 @@ def _core_process(comprehensive_frames: List[Dict]) -> Tuple[bool, List[str], Di
 
     check_result: bool = False
     powertrain_type = get_powertrain_type(comprehensive_frames)
-    max_time = value_for_powertrain(powertrain_type, ice_value=4.0, phev_value=3.5, bev_value=3.5, erev_value=3.5)
+    max_time = powertrain_threshold("stop2go_max_acc_time", "MMT", powertrain_type)
 
     # 3. 查找所有连续风险段落（基于_unp_planning_info的段落顺序）
     risk_segments = _find_risk_segments(comprehensive_frames)

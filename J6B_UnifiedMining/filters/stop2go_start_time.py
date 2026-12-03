@@ -3,8 +3,14 @@ from __future__ import annotations
 from typing import List
 
 from metric_utils import BaseMetric, MetricEvent, MetricResult, event_from_segment, find_scene_segments, measure_segment, result_from_events, severity_outside, within_bounds
+from metric_utils import road_excitation_clear_segments
 from signal_preprocessor import SignalFrame
-from powertrain_utils import value_for_powertrain
+
+
+from pathlib import Path as CalibrationPath
+import sys as calibration_sys
+calibration_sys.path.insert(0, str(CalibrationPath(__file__).resolve().parents[2]))
+from mining_common.calibration import powertrain_threshold
 
 
 class Stop2goStartTimeMetric(BaseMetric):
@@ -20,6 +26,7 @@ class Stop2goStartTimeMetric(BaseMetric):
 
     def evaluate(self, frame: SignalFrame) -> MetricResult:
         segments = find_scene_segments(frame, self.scene)
+        segments = road_excitation_clear_segments(frame, segments)
         events: List[MetricEvent] = []
         measured = 0
         for seg in segments:
@@ -30,7 +37,7 @@ class Stop2goStartTimeMetric(BaseMetric):
                 continue
             measured += 1
             lower = self.lower
-            upper = value_for_powertrain(self.powertrain_type, ice_value=3.5, phev_value=3.2, bev_value=3.2, erev_value=3.2)
+            upper = powertrain_threshold("stop2go_start_time", "J6B", self.powertrain_type)
             if self.measure == "min_acc_dynamic":
                 lower = extra.get("dynamic_lower", lower)
             if self.measure == "curvature_min_speed":
