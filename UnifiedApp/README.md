@@ -349,7 +349,7 @@ UnifiedApp/
 按任务填写车型、目标版本、动力形式、制动接口和统计起止日期，智驾等级为 J6B→L2、MMT→L2++。
 `是否进行KPI报告AI分析` 设为 `是`，两个 AI 分析内容字段留空。
 
-配置文件为 `~/.unified_mining_app/feishu_base.json`，由运行程序的用户保管，不随 Git 同步：
+配置文件为 `~/.unified_mining_app/feishu_base.json`。Ubuntu 执行 `bash update_linux.sh` 时自动安装目标表配置，已有配置会保留：
 
 ```json
 {
@@ -361,7 +361,7 @@ UnifiedApp/
 ```
 
 回填复用「飞书挖掘助手」的 CLI 配置，以机器人身份 `--as bot` 向目标表写入。
-在 Ubuntu 部署时，把目标表配置复制到运行程序的普通用户主目录。机器人需开通多维表格字段读取、记录读取、新建和更新以及附件上传权限，并有目标表的编辑权限。
+机器人需开通多维表格字段读取、记录读取、新建和更新以及附件上传权限，并有目标表的编辑权限。
 可用 `lark-cli --profile datamining-bot base +field-list --base-token <base_token> --table-id <table_id> --as bot` 验证读取权限。如已另设机器人配置名，使用对应名称。
 CLI 需支持 `+record-upload-attachment` 和 `+record-batch-create`。
 

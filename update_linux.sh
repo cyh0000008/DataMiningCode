@@ -45,6 +45,8 @@ if [[ "$(git rev-list --count origin/main..HEAD)" != "0" ]]; then
 fi
 git merge --ff-only origin/main
 
+python3 "${REPO_DIR}/UnifiedApp/packaging/install_feishu_base_config.py"
+
 echo '[2/3] 准备 Python 环境与挖掘依赖...'
 VENV_DIR="${REPO_DIR}/UnifiedApp/.venv"
 if [[ ! -x "${VENV_DIR}/bin/python" ]]; then
