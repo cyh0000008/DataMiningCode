@@ -161,6 +161,7 @@ MEASURE_REQUIRED_FIELDS: Dict[str, Tuple[str, ...]] = {
     "min_acc": ("time_s", "acceleration_total"),
     "max_acc": ("time_s", "acceleration_total"),
     "max_abs_acc": ("time_s", "acceleration_total"),
+    "max_abs_smoothed_acc": ("time_s", "acceleration_total"),
     "min_acc_dynamic": ("time_s", "acceleration_total", "ego_speed_mps"),
     "max_acc_time": ("time_s", "acceleration_total"),
     "start_time": ("time_s", "ego_speed_mps"),
@@ -892,7 +893,7 @@ def merge_overlapping_segments(segments: List[Segment]) -> List[Segment]:
     return merged
 
 
-def measure_segment(frame: SignalFrame, seg: Segment, measure: str) -> Tuple[Optional[float], Optional[float], Dict[str, Any]]:
+def measure_segment(frame: SignalFrame, seg: Segment, measure: str, *, smooth_acceleration: bool = False) -> Tuple[Optional[float], Optional[float], Dict[str, Any]]:
     full_t = frame.time_s
     t = full_t[seg.start : seg.end + 1]
     extra: Dict[str, Any] = {"scene_duration_s": round(seg.duration(frame.time_s), 3)}
@@ -901,7 +902,12 @@ def measure_segment(frame: SignalFrame, seg: Segment, measure: str) -> Tuple[Opt
         return frame.col("acceleration_total", np.nan).astype(float, copy=False)
 
     def acceleration_window() -> np.ndarray:
-        return acceleration_values()[seg.start : seg.end + 1]
+        values = acceleration_values()[seg.start : seg.end + 1]
+        if not smooth_acceleration:
+            return values
+        extra["acceleration_smoothing_window_s"] = JERK_SMOOTHING_WINDOW_S
+        smoothed = time_window_moving_average(t, values, JERK_SMOOTHING_WINDOW_S)
+        return np.where(np.isfinite(values), smoothed, np.nan)
 
     def jerk_values() -> np.ndarray:
         return frame_cached(
@@ -933,8 +939,12 @@ def measure_segment(frame: SignalFrame, seg: Segment, measure: str) -> Tuple[Opt
         return min_with_time(t, acceleration_window(), extra)
     if measure == "max_acc":
         return max_with_time(t, acceleration_window(), extra)
-    if measure == "max_abs_acc":
+    if measure in ("max_abs_acc", "max_abs_smoothed_acc"):
         values = acceleration_window()
+        if measure == "max_abs_smoothed_acc":
+            smoothed = time_window_moving_average(t, values, JERK_SMOOTHING_WINDOW_S)
+            values = np.where(np.isfinite(values), smoothed, np.nan)
+            extra["acceleration_smoothing_window_s"] = JERK_SMOOTHING_WINDOW_S
         if values.size == 0 or np.all(np.isnan(values)):
             return None, None, extra
         idx = int(np.nanargmax(np.abs(values)))

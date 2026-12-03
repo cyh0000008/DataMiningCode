@@ -770,7 +770,7 @@ def calculate_metric_code_hash(metrics_by_pipeline: dict[str, list[MetricModule]
         for metric in metrics:
             paths.add(metric.path.resolve())
     paths.update(base_dir / name for name in (
-        "jerk_utils.py", "slope_scene_utils.py", "powertrain_utils.py", "road_excitation.py",
+        "jerk_utils.py", "acceleration_smoothing.py", "slope_scene_utils.py", "powertrain_utils.py", "road_excitation.py",
         "metrics/topic/code/_topic_acc_common_scene.py",
     ))
     paths.update((base_dir.parent / "mining_common").glob("*.py"))
@@ -1184,6 +1184,7 @@ def make_plot_loader(config: UnifiedConfig, metrics_by_pipeline: dict[str, list[
             origin = calculate_h5_start_timestamp(context["primary_h5_file"])
             if origin is None:
                 raise ValueError("无法确定原始 CAN 时间起点")
+            row["plot_origin_s"] = origin
             from can_unp_gate import UnpActiveGate, requires_unp
             gate = UnpActiveGate(context["context_folder_paths"]) if requires_unp(metric.module) else None
             return can_series(context["session"], list(getattr(metric.module, "REQUIRED_SIGNALS", [])),
@@ -1194,10 +1195,12 @@ def make_plot_loader(config: UnifiedConfig, metrics_by_pipeline: dict[str, list[
         if not valid:
             raise ValueError("Topic 没有有效时间戳")
         origin = min(valid) / 1000.0
+        row["plot_origin_s"] = origin
         if (next_folder and metric_matches_cross_done(
                 metric, normalize_cross_done_names(pipeline.cross_done_metric_names))):
             frames = build_two_done_frames(frames, folder, load_topic_frames_cached(next_folder),
                                           next_folder, pipeline.cross_done_context_seconds)
+        frames = [{**frame, "_powertrain_type": pipeline.powertrain_type} for frame in frames]
         return topic_series(frames, origin, metric.module)
 
     return load
@@ -2571,7 +2574,7 @@ def generate_bad_case_extract_report(
 
     workbook = Workbook()
     ws = workbook.active
-    ws.title = "Bad Case提取报告"
+    ws.title = "Bad Case提取"
 
     headers = [
         "指标来源",

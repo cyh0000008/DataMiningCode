@@ -263,14 +263,19 @@ def generate_report_with_images(
     logger("读取到 %d 条 case" % len(cases))
 
     image_col = ensure_output_columns(sheet)
+    page_columns = {cell.column - 1 for cell in sheet[1] if str(cell.value).startswith("信号图第")}
     sheet._images = [
         image for image in sheet._images
         if not (
             hasattr(image.anchor, "_from")
-            and image.anchor._from.col == image_col - 1
+            and image.anchor._from.col in {image_col - 1, *page_columns}
             and image.anchor._from.row >= 1
         )
     ]
+    for col in page_columns:
+        sheet.column_dimensions[sheet.cell(1, col + 1).column_letter].width = 13
+        for row in range(1, sheet.max_row + 1):
+            sheet.cell(row, col + 1).value = None
     output_path.parent.mkdir(parents=True, exist_ok=True)
     plot_dir = output_path.parent / (output_path.stem + "_signal_plots")
     plot_dir.mkdir(exist_ok=True)
@@ -287,18 +292,9 @@ def generate_report_with_images(
                 full_image = plot_dir / image_path.name
                 shutil.copy2(image_path, full_image)
                 pages = sorted(temp_dir.glob(image_path.stem + "_page*.png"))
-                if pages:
-                    details = workbook["信号图详情"] if "信号图详情" in workbook.sheetnames else workbook.create_sheet("信号图详情")
-                    details.column_dimensions["A"].width = 55
-                    details.column_dimensions["B"].width = 135
-                    for page in [image_path, *pages]:
-                        shutil.copy2(page, plot_dir / page.name)
-                        detail_row = details.max_row + 1
-                        cell = details.cell(detail_row, 1, f"Bad Case行{case.row_index} / {page.name}")
-                        add_image_to_sheet(details, detail_row, 2, page)
+                for page in pages:
+                    shutil.copy2(page, plot_dir / page.name)
                 status_cell = sheet.cell(case.row_index, image_col + 1, "已生成")
-                if pages:
-                    status_cell.value += f"；共{len(pages) + 1}页，完整信号见信号图详情"
                 status_cell.hyperlink = None
                 status_cell.style = "Normal"
             except Exception as exc:
@@ -590,6 +586,17 @@ def build_evidence_panel(frame: SignalFrame, case: CaseRow, mask: np.ndarray) ->
         if measure == "max_abs_jerk":
             values = np.abs(values)
         units = "m/s3"
+    elif measure == "max_acc_time" and data.get("acceleration_smoothing_window_s"):
+        acceleration = frame.col("acceleration_total").astype(float)[window]
+        values = np.full(t.shape, np.nan)
+        values[window] = time_window_moving_average(t[window], acceleration, JERK_SMOOTHING_WINDOW_S)
+    elif measure == "max_abs_smoothed_acc" or (measure in {"min_acc", "max_acc"} and data.get("acceleration_smoothing_window_s")):
+        acceleration = frame.col("acceleration_total").astype(float)[window]
+        smoothed = time_window_moving_average(t[window], acceleration, JERK_SMOOTHING_WINDOW_S)
+        values = np.full(t.shape, np.nan)
+        if measure == "max_abs_smoothed_acc":
+            smoothed = np.abs(smoothed)
+        values[window] = np.where(np.isfinite(acceleration), smoothed, np.nan)
     elif measure in {"min_acc", "min_acc_dynamic", "max_acc", "max_abs_acc"}:
         values = frame.col("acceleration_total").astype(float)
         if measure == "max_abs_acc":

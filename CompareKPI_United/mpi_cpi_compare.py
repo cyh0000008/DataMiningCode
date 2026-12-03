@@ -307,7 +307,7 @@ J6B_METRIC_STANDARDS: dict[str, str] = {
     "弯道限速最大减速度": ">=-2.5m/s2",
     "弯道限速减速舒适性": ">=-2.5m/s3",
     "坡道稳速抖动": "速度波动<=1m/s",
-    "坡道控速稳定性": "|加速度|<=1.0m/s2",
+    "坡道控速稳定性": "0.3s滑动平均后|加速度|<=1.0m/s2",
     "坡道控速舒适性": "|jerk|<=1.5m/s3",
     "跟车刹停舒适性": ">=-2.5m/s3",
     "跟车刹停风险": "TTC>=1.5s",
@@ -351,7 +351,7 @@ for _powertrain in POWERTRAIN_TYPES:
                 f"车速半极差<={_fluct_upper:g}m/s" if _is_j6b
                 else f"仪表车速极差<={_fluct_upper:g}km/h"
             ),
-            "坡道控速稳定性": f"|加速度|<={1.0 if _is_j6b else 0.75:g}m/s2",
+            "坡道控速稳定性": "0.3s滑动平均后|加速度|<=1m/s2" if _is_j6b else "|加速度|<=0.75m/s2",
             "坡道控速舒适性": f"|jerk|<={1.5 if _is_j6b else 1.0:g}m/s3",
             "跟车刹停距离": _distance_range,
             "弯道安全速度": (
@@ -1682,6 +1682,13 @@ def apply_metric_standards(
         ws.cell(row, 4).value = re.sub(
             r"^(?:PHEV/BEV|PHEV|BEV|EREV|ICE)\s*[:：]\s*", "", standard
         )
+        metric_name = normalize(ws.cell(row, 2).value)
+        if metric_name in {"坡道控速稳定性", "弯道限速最大减速度", "起步最大加速度",
+                           "起步加速建立时间", "绿灯起步最大加速度"}:
+            ws.cell(row, 4).comment = Comment(
+                "在有效判定区间内，对加速度做0.3秒居中滑动平均。峰值和对应时刻取自同一条平滑曲线。",
+                "DataMining",
+            )
 
 
 def write_mapping_sheet(wb, rows: list[list[Any]]) -> None:

@@ -113,6 +113,25 @@ def topic_series(frames: list[dict], origin: float, metric_module=None) -> tuple
     ]
     series = []
     missing = []
+    if metric_module is not None and hasattr(metric_module, "smooth_samples"):
+        from acceleration_smoothing import plot_curves
+
+        curves = []
+        token = plot_curves.set(curves)
+        try:
+            metric_module._core_process(frames)
+        finally:
+            plot_curves.reset(token)
+        if curves:
+            # Separate scenes with NaN so the graph never joins unrelated windows.
+            times, values = [], []
+            for curve in sorted(curves, key=lambda item: next(iter(item))):
+                times.extend(t / 1000.0 - origin for t in curve)
+                values.extend(curve.values())
+                times.append(times[-1])
+                values.append(np.nan)
+            series.append(PlotSeries("Screening acceleration (0.3s mean)", "m/s2",
+                                     np.asarray(times), np.asarray(values)))
     for label, unit, source, keys in definitions:
         samples = {}
         for frame in frames:
@@ -227,13 +246,32 @@ def topic_series(frames: list[dict], origin: float, metric_module=None) -> tuple
 
 def event_spans(detail: str) -> list[tuple[float, float]]:
     number = r"([-+]?\d+(?:\.\d+)?)"
-    pattern = rf"\[Event\b[^\]]*\bstart\s*=\s*{number}\s*,\s*end\s*=\s*{number}"
+    pattern = (rf"\[Event\b[^\]]*\b(?:start\s*=\s*{number}\s*,\s*end\s*=\s*{number})")
     spans = []
     for start, end in re.findall(pattern, detail, flags=re.IGNORECASE):
         left, right = float(start), float(end)
         if np.isfinite(left) and np.isfinite(right) and 0 <= left <= right:
             spans.append((left, right))
     return spans
+
+
+def problem_annotations(detail: str, pipeline: str, origin: float):
+    """Translate logged event times to the same axis as the plotted signals."""
+    if pipeline == "can":
+        spans = [(a - origin, b - origin) for a, b in event_spans(detail)]
+        transition_times = re.findall(r"\[Event\s+state1_start=[\d.]+,\s*state2_return=([\d.]+)", detail)
+        return spans, [float(time) - origin for time in transition_times]
+    number = r"([-+]?\d+(?:\.\d+)?)"
+    fields = ("time", "min_decel_time", "min_spd_time", "min_jerk_time",
+              "max_jerk_time", "max_acc_val_time", "max_accel_time", "max_acc_time_ms",
+              "min_vel_time_ms", "max_vel_time_ms", "ego_car_start_time_ms", "stop_ms")
+    points = [float(value) / 1000.0 - origin for value in
+              re.findall(rf"\[BadPoint\s+time_ms={number}\]", detail)]
+    for entry in re.findall(r"\[([^\[\]]+)\]", detail):
+        if "Dangerous!" in entry or entry.startswith("刹停顿挫 "):
+            points.extend(float(value) / 1000.0 - origin for value in
+                          re.findall(rf"\b(?:{'|'.join(fields)})\s*[:=]\s*{number}", entry))
+    return [], sorted(set(points))
 
 
 def plot_font() -> ImageFont.ImageFont:
@@ -248,11 +286,12 @@ def plot_font() -> ImageFont.ImageFont:
     return ImageFont.load_default()
 
 
-def draw_overview(series: list[PlotSeries], title: str, spans: list[tuple[float, float]], path: Path) -> None:
+def draw_overview(series: list[PlotSeries], title: str, spans: list[tuple[float, float]], path: Path,
+                  markers=()) -> None:
     if len(series) > 18:
         for index, start_index in enumerate(range(0, len(series), 18), 1):
             page_path = path if index == 1 else path.with_name(f"{path.stem}_page{index:02d}.png")
-            draw_overview(series[start_index:start_index + 18], f"{title} | page {index}", spans, page_path)
+            draw_overview(series[start_index:start_index + 18], f"{title} | page {index}", spans, page_path, markers)
         return
     available = [item for item in series if np.count_nonzero(
         np.isfinite(item.time_s) & np.isfinite(item.values)) >= 2]
@@ -272,7 +311,7 @@ def draw_overview(series: list[PlotSeries], title: str, spans: list[tuple[float,
     draw.text((20, 15), title, font=font, fill="#202c40")
     draw.text((20, 45), "Folder overview (not an individual event); time relative to primary recording start.",
               font=font, fill="#536176")
-    draw.text((20, 72), "Shading: explicit [Event start/end] intervals only; other details are not inferred.",
+    draw.text((20, 72), "Red circles: problem points / event boundaries. Shading: event duration.",
               font=font, fill="#536176")
     start = min(float(np.min(item.time_s[np.isfinite(item.time_s)])) for item in available)
     end = max(float(np.max(item.time_s[np.isfinite(item.time_s)])) for item in available)
@@ -290,6 +329,10 @@ def draw_overview(series: list[PlotSeries], title: str, spans: list[tuple[float,
         for a, b in spans:
             if b >= start and a <= end:
                 draw.rectangle((x(max(a, start)), top, x(min(b, end)), bottom), fill="#ffe5d4")
+        marked_times = sorted({*markers, *(time for span in spans for time in span)})
+        for when in marked_times:
+            if start <= when <= end:
+                draw.line((x(when), top, x(when), bottom), fill="#dc5050", width=2)
         for tick in range(5):
             value = low + (high - low) * tick / 4
             draw.text((5, y(value) - 8), f"{value:.2f}", font=font, fill="#536176")
@@ -317,6 +360,15 @@ def draw_overview(series: list[PlotSeries], title: str, spans: list[tuple[float,
                 previous = time
             if len(points) > 1:
                 draw.line(points, fill=color, width=2)
+            finite = np.flatnonzero(np.isfinite(t) & np.isfinite(item.values))
+            for when in marked_times:
+                if not t[finite].min() <= when <= t[finite].max():
+                    continue
+                sample = finite[np.argmin(abs(t[finite] - when))]
+                if abs(t[sample] - when) > gap_limit / 2:
+                    continue
+                px, py = x(when), y(item.values[sample])
+                draw.ellipse((px-5, py-5, px+5, py+5), outline="#d32121", width=2)
     image.save(path)
 
 
@@ -343,32 +395,17 @@ def embed_plots(sheet: Any, rows: list[dict], load_series: Callable[[dict], tupl
                 item.label for item in series
                 if np.count_nonzero(np.isfinite(item.time_s) & np.isfinite(item.values)) < 2
             ]
-            spans = event_spans(str(row["detail_content"])) if row["pipeline_type"] == "can" else []
-            draw_overview(series, f"{row['output_prefix']} | {Path(row['folder_path']).name}", spans, path)
+            spans, markers = problem_annotations(str(row["detail_content"]), row["pipeline_type"],
+                                                 row.get("plot_origin_s", 0.0))
+            draw_overview(series, f"{row['output_prefix']} | {Path(row['folder_path']).name}", spans, path, markers)
             image = ExcelImage(path)
             scale = min(880 / image.width, 520 / image.height)
             image.width *= scale
             image.height *= scale
             sheet.add_image(image, f"K{index}")
-            pages = sorted(directory.glob(path.stem + "_page*.png"))
-            if pages:
-                book = sheet.parent
-                details = book["信号图详情"] if "信号图详情" in book.sheetnames else book.create_sheet("信号图详情")
-                details.column_dimensions["A"].width = 55
-                details.column_dimensions["B"].width = 125
-                for page in [path, *pages]:
-                    detail_row = details.max_row + 1
-                    cell = details.cell(detail_row, 1, f"Bad Case行{index} / {page.name}")
-                    page_image = ExcelImage(page)
-                    ratio = min(880 / page_image.width, 520 / page_image.height)
-                    page_image.width *= ratio
-                    page_image.height *= ratio
-                    details.add_image(page_image, f"B{detail_row}")
-                    details.row_dimensions[detail_row].height = page_image.height * .75
             sheet.row_dimensions[index].height = image.height * .75
             status = "已生成；文件夹整段概览（非单事件判定图）"
-            if pages:
-                status += f"；共{len(pages) + 1}页，完整信号见信号图详情"
+            status += "；红圈标注问题时间" if spans or markers else "；结果未记录问题时间"
             if missing:
                 status += "；缺少信号或有效采样不足：" + "、".join(missing)
             sheet.cell(index, 12, status)

@@ -23,7 +23,7 @@ class Stop2goMaxAccTimeMetric(BaseMetric):
         events: List[MetricEvent] = []
         measured = 0
         for seg in segments:
-            value, value_time, extra = measure_segment(frame, seg, self.measure)
+            value, value_time, extra = measure_segment(frame, seg, self.measure, smooth_acceleration=True)
             if value is None:
                 if self.bad_when_missing:
                     events.append(event_from_segment(frame, seg, 100.0, "%s missing" % self.measure, extra))

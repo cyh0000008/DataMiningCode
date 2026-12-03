@@ -1,3 +1,4 @@
+from acceleration_smoothing import smooth_samples
 import math
 from slope_scene_utils import find_steady_slope_segments
 import os
@@ -187,7 +188,10 @@ def _calc_segment_max_acc_val(segment: List[Dict]) -> Optional[Dict]:
     if not values:
         print("警告：稳速段无有效加速度数据")
         return None
-    maximum, slope, acceleration, timestamp = max(values, key=lambda item: abs(item[0]))
+    smoothed = smooth_samples((timestamp, total) for total, _, _, timestamp in values)
+    maximum, slope, acceleration, timestamp = max(
+        ((smoothed[timestamp], slope, acceleration, timestamp)
+         for _, slope, acceleration, timestamp in values), key=lambda item: abs(item[0]))
     return {
         "max_acc_chassis_val": maximum,
         "curr_slope_acc": slope,

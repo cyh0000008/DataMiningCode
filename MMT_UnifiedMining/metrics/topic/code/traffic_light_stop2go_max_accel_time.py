@@ -1,3 +1,4 @@
+from acceleration_smoothing import smooth_samples
 import os
 import re
 import traceback
@@ -129,6 +130,8 @@ def _core_process(comprehensive_frames: List[Dict]) -> Tuple[bool, List[str], Di
             acc_str = f"片段{idx+1}：未提取到有效加速度数据）"
             stop2go_maxaccel_time = 0.0
         if stop2go_maxaccel_time > 2.5 or stop2go_maxaccel_time < 1.0:
+            if isinstance(acceleration_result, dict):
+                acc_str += f" [BadPoint time_ms={acceleration_result['max_acc_time_ms']:.3f}]"
             case_statistics["Bad Case"] += 1
             case_statistics["Severity Score"] = max(case_statistics["Severity Score"], _cal_severity_score(stop2go_maxaccel_time))
 
@@ -221,9 +224,13 @@ def _extract_acceleration_from_chassis(
     if not valid_acc_list:
         return None, 0
     # 找到最大加速度（多个相同最大值取第一个出现的）
-    max_acc_item = max(valid_acc_list, key=lambda x: x[0])
-    max_acc_value = max_acc_item[0]
-    max_acc_time = max_acc_item[1]
+    curve = smooth_samples((item["timestamp_ms"], item["accleration_on_wheel"])
+                           for item in time_filtered_chassis
+                           if isinstance(item.get("accleration_on_wheel"), (int, float)))
+    if not curve:
+        return None, 0
+    max_acc_time = max(curve, key=curve.get)
+    max_acc_value = curve[max_acc_time]
 
     # 步骤4：计算时间差（ms），确保时间差非负（若最大加速度在启动前，返回0）
     time_diff_ms = max(0, int(max_acc_time - start_move_time))/1000

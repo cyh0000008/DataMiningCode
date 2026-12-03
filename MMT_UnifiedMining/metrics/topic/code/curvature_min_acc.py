@@ -1,3 +1,4 @@
+from acceleration_smoothing import smooth_samples
 import os
 import re
 import traceback
@@ -479,7 +480,11 @@ def _calc_segment_curv_acc(segment: List[Dict]) -> Optional[Dict]:
 
     # 5.4 提取满足条件的帧，并找减速度最小的帧
     valid_traceback_frames = [speed_valid_frames[idx] for idx in valid_traceback_indices]
-    min_decel_frame = min(valid_traceback_frames, key=lambda x: x["deceleration"])
+    curve = smooth_samples((row["chassis_time"], row["deceleration"]) for row in valid_traceback_frames)
+    if not curve:
+        return None
+    min_decel_frame = min((row for row in valid_traceback_frames if row["chassis_time"] in curve),
+                          key=lambda row: curve[row["chassis_time"]])
 
     # # ========== 新增：打印溯源区间的始末点信息 ==========
     # # 溯源区间末点：转折点（索引最大的满足条件的帧）
@@ -510,7 +515,7 @@ def _calc_segment_curv_acc(segment: List[Dict]) -> Optional[Dict]:
         # 最小曲率半径
         "min_curvature_radius": min_curv_radius,
         # 新增：减速度逐渐降低过程的起点（最小deceleration）
-        "min_deceleration": min_decel_frame["deceleration"],
+        "min_deceleration": curve[min_decel_frame["chassis_time"]],
         "min_decel_vehicle_speed": min_decel_frame["vehicle_speed"],
         "min_decel_time": min_decel_frame["chassis_time"],
         "slope_acc_at_min_decel": min_decel_frame["slope_acc"],

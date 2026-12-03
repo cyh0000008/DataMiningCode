@@ -1,3 +1,4 @@
+from acceleration_smoothing import smooth_samples
 import os
 import re
 import traceback
@@ -340,10 +341,6 @@ def _calc_segment_max_accel_time(segment: List[Dict]) -> Optional[Dict]:
 
     # ========== 步骤2：初始化变量（全量None防护，默认值更安全） ==========
     valid_acc_frames: List[Dict] = []  # 存储所有有效acc的帧数据
-    max_acc: float = -float('inf')     # 最大合成加速度
-    max_acc_frame: Optional[Dict] = None  # 最大加速度对应的帧
-    first_acc_02_frame: Optional[Dict] = None  # 首次acc>0.2对应的帧
-
     # ========== 步骤3：遍历帧，提取并计算有效数据 ==========
     for frame_idx, frame in enumerate(segment):
         # 核心防护1：帧本身为None的情况
@@ -363,12 +360,12 @@ def _calc_segment_max_accel_time(segment: List[Dict]) -> Optional[Dict]:
         # 2. 提取速度/设定车速/时间戳（None兜底）
         velocity_on_dashboard = matched_body.get("velocity_on_dashboard")
         cruise_vel_kph = matched_mff_info.get("cruise_velocity_kph")
-        # 优先使用UNP时间戳，无则用chassis的时间戳（双层None防护）
-        frame_time_ms = frame.get("unp_timestamp_ms") or matched_chassis.get("timestamp_ms")
+        # 与最大加速度指标使用同一底盘时间轴。
+        frame_time_ms = matched_chassis.get("timestamp_ms")
 
         # ========== 数据有效性校验（全量None+类型防护） ==========
         # 过滤关键参数为空的帧（核心参数必须非None）
-        if any(v is None for v in [accleration_on_wheel, slope_acc, frame_time_ms]):
+        if any(v is None for v in [accleration_on_wheel, slope_acc, frame_time_ms, matched_chassis.get("vehicle_speed_average")]):
             print(f"警告：第{frame_idx}帧 - 加速度/时间戳为空，跳过")
             continue
 
@@ -396,35 +393,20 @@ def _calc_segment_max_accel_time(segment: List[Dict]) -> Optional[Dict]:
         }
         valid_acc_frames.append(valid_frame)
 
-        # ========== 记录最大加速度帧（None防护） ==========
-        if isinstance(acc, (int, float)) and acc > max_acc:
-            max_acc = acc
-            max_acc_frame = valid_frame.copy()  # 深拷贝避免后续修改影响
-
-        # ========== 记录首次acc>0.2的帧（仅第一次匹配，强化None防护） ==========
-        if (first_acc_02_frame is None and 
-            isinstance(acc, (int, float)) and 
-            acc > 0.2):
-            first_acc_02_frame = valid_frame.copy()
-            print(f"提示：第{frame_idx}帧 - 首次检测到acc>0.2，值为{acc:.3f}，时间戳{frame_time_ms:.3f}ms")
-
     # ========== 步骤4：边界情况处理（强化None/空值防护） ==========
     if not valid_acc_frames:
         print("警告：当前segment无有效加速度数据")
         return None
-    if max_acc_frame is None:
-        print("警告：未找到有效最大加速度帧")
+    curve = smooth_samples((row["time_ms"], row["acc"]) for row in valid_acc_frames)
+    if not curve:
         return None
+    max_time = max(curve, key=curve.get)
+    max_acc_frame = next(row for row in valid_acc_frames if row["time_ms"] == max_time)
+    max_acc = curve[max_time]
+    t2 = max_time
+    t1 = next((timestamp for timestamp, value in curve.items()
+               if timestamp <= t2 and value > 0.2), t2)
 
-    # ========== 步骤5：计算加速度建立时间（全量None+数值防护） ==========
-    # 核心防护2：t2/t1的None防护 + 数值类型校验
-    t2 = max_acc_frame.get("time_ms", 0.0)  # 兜底为0.0
-    t1 = first_acc_02_frame.get("time_ms", t2) if (first_acc_02_frame and isinstance(first_acc_02_frame, dict)) else t2
-    
-    # 确保t1/t2为数值类型
-    t2 = float(t2) if isinstance(t2, (int, float)) else 0.0
-    t1 = float(t1) if isinstance(t1, (int, float)) else t2
-    
     # 计算建立时间，避免负数（时间差不可能为负）
     acc_build_time = round(max((t2 - t1)/1000.0, 0.0), 3)
 

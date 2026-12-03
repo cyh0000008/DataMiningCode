@@ -70,7 +70,7 @@ import numpy as np
 from openpyxl import load_workbook
 from DataMining import (load_config, load_bad_case_extract_config, generate_bad_case_extract_report,
                         make_plot_loader, run_all)
-from bad_case_signal_plots import CAN_SIGNALS, can_series, topic_series, event_spans, embed_plots
+from bad_case_signal_plots import CAN_SIGNALS, can_series, topic_series, event_spans, problem_annotations, embed_plots
 from signal_lib import FolderSession
 from jerk_utils import jerk_from_acceleration
 
@@ -124,6 +124,10 @@ with tempfile.TemporaryDirectory() as folder:
     assert any(item.label == "Candidate 2 id" and np.all(item.values == 8) for item in topic)
     assert event_spans("[Event start=1.000, end=2.000, severity=1]") == [(1., 2.)]
     assert event_spans("max_jerk_time:100000.0") == []  # Do not guess time units or events.
+    assert problem_annotations("[Event start=101, end=102]", "can", 100) == ([(1., 2.)], [])
+    assert problem_annotations("[Max Acc Dangerous! max_acc_val_time:101000] "
+                               "[max_acc_val_time:102000] [BadPoint time_ms=103000]",
+                               "topic", 100) == ([], [1., 3.])
     config_path = work / "config.json"
     raw = {"source_path": str(source), "max_depth": 1, "output_dir": str(work / "out"),
            "report_prefix": "test", "powertrain_type": "PHEV", "bad_case_signal_plots": True,
@@ -157,18 +161,20 @@ with tempfile.TemporaryDirectory() as folder:
     try:
         sheet = wb.active
         assert sheet.cell(1, 11).value == "关键信号图"
+        assert wb.sheetnames == ["Bad Case提取"], wb.sheetnames
         assert len(sheet._images) == 2, [sheet.cell(row, 12).value for row in (2, 3)]
+        assert sheet.max_column == 12
         assert all("整段概览" in sheet.cell(row, 12).value for row in (2, 3))
         assert all(sheet.row_dimensions[row].height <= 409 for row in (2, 3))
     finally:
         wb.close()
     with ZipFile(report) as xlsx:
-        assert len([name for name in xlsx.namelist() if name.startswith("xl/media/")]) > 2
+        assert len([name for name in xlsx.namelist() if name.startswith("xl/media/")]) == 2
     bundle = bundle_reports([report], work / "zip", "TEST", "V1")
     with ZipFile(bundle) as archive:
         import io
         with ZipFile(io.BytesIO(archive.read(report.name))) as xlsx:
-            assert len([name for name in xlsx.namelist() if name.startswith("xl/media/")]) > 2
+            assert len([name for name in xlsx.namelist() if name.startswith("xl/media/")]) == 2
     # Disabled mode preserves the original ten-column report, with no image data.
     stamp = report.stem.removeprefix("bad_case_report_")
     plain = generate_bad_case_extract_report(cfg.output_dir, stamp, load_bad_case_extract_config(rules_path))

@@ -1,3 +1,4 @@
+from acceleration_smoothing import smooth_samples
 import os
 import re
 import traceback
@@ -103,7 +104,7 @@ def _core_process(comprehensive_frames: List[Dict]) -> Tuple[bool, List[str], Di
         end_base_time_ms = lonprepro._get_unp_fusion_meta_time(last_unp_para)
         
         # 计算当前片段内的最大加速度
-        max_acceleration, acc_data_count = _extract_acceleration_from_chassis(
+        max_acceleration, acc_data_count, peak_time = _extract_acceleration_from_chassis(
             chassis_paragraphs, 
             start_base_time_ms, 
             end_base_time_ms  # 用片段结束时间限定加速度提取范围
@@ -114,6 +115,7 @@ def _core_process(comprehensive_frames: List[Dict]) -> Tuple[bool, List[str], Di
                 acc_str = f"片段{idx+1}：起步过程最大加速度 {max_acceleration:.3f} m/s²（时间范围：{start_base_time_ms:.0f}ms~{end_base_time_ms:.0f}ms）"
             else:
                 acc_str = f"片段{idx+1}：最大加速度{max_acceleration:.3f}超出合格范围{MIN_ACCELERATION_THRESHOLD}~{MAX_ACCELERATION_THRESHOLD}m/s²"
+                acc_str += f" [BadPoint time_ms={peak_time:.3f}]"
                 case_statistics["Bad Case"] += 1
                 case_statistics["Severity Score"] = max(
                     case_statistics["Severity Score"],
@@ -149,9 +151,9 @@ def _extract_acceleration_from_chassis(
     chassis_paragraphs: List[Dict], 
     start_time_ms: float, 
     end_time_ms: float
-) -> Tuple[Optional[float], int]:
+) -> Tuple[Optional[float], int, Optional[float]]:
     """
-    从chassis数据中提取指定时间范围内的加速度，返回最大值和有效数据条数
+    从chassis数据中提取指定时间范围内的加速度，返回最大值、有效数据条数和峰值时刻
     :param chassis_paragraphs: 解析后的底盘数据列表（含timestamp_ms和acceleration）
     :param start_time_ms: 时间范围起始（ms）
     :param end_time_ms: 时间范围结束（ms）
@@ -163,7 +165,7 @@ def _extract_acceleration_from_chassis(
         if start_time_ms <= p["timestamp_ms"] <= end_time_ms
     ]
     if not time_filtered_chassis:
-        return None, 0
+        return None, 0, None
     
     # 提取有效加速度值（排除None/非数字）
     valid_accelerations = []
@@ -171,14 +173,15 @@ def _extract_acceleration_from_chassis(
         # 适配chassis数据中加速度字段的常见命名（根据实际字段名调整）
         acc_value = chassis_para.get("accleration_on_wheel")
         if acc_value is not None and isinstance(acc_value, (int, float)):
-            valid_accelerations.append(acc_value)
+            valid_accelerations.append((chassis_para["timestamp_ms"], acc_value))
     
     if not valid_accelerations:
-        return None, 0
+        return None, 0, None
     
-    # 返回最大值和有效数据条数
-    max_acc = max(valid_accelerations)
-    return max_acc, len(valid_accelerations)
+    # 返回最大值、有效数据条数和峰值时刻
+    curve = smooth_samples(valid_accelerations)
+    peak_time = max(curve, key=curve.get) if curve else None
+    return (curve[peak_time], len(curve), peak_time) if curve else (None, 0, None)
 
 
 def _find_risk_segments(comprehensive_frames: List[Dict]) -> List[List[Dict]]:

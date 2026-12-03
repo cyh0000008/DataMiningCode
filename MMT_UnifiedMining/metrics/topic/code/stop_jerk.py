@@ -51,5 +51,8 @@ def __run_haoran_data_run__(frames):
         total += 1
         if event.bad:
             bad += 1
+            for swing in oscillations:
+                details.append(f"[BadPoint time_ms={actual[0].t_ms + 1000 * swing['start_timestamp']:.3f}]")
+                details.append(f"[BadPoint time_ms={actual[0].t_ms + 1000 * swing['end_timestamp']:.3f}]")
             details.append(f"[刹停顿挫 stop_ms={stop:.3f}, start_ms={event.start_time_ms:.3f}, events={oscillations}]")
     return bool(bad), details, {"All Case Count": total, "Bad Case": bad, "Severity Score": 100.0 if bad else 0.0}

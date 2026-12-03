@@ -11,7 +11,7 @@ class SlopeNoFrntAccMetric(BaseMetric):
     category = "CPI"
     required_fields = ("time_s", "acceleration_total")
     scene = "slope_no_front"
-    measure = "max_abs_acc"
+    measure = "max_abs_smoothed_acc"
     lower = None
     upper = 1.0
     severity_base = 1.0

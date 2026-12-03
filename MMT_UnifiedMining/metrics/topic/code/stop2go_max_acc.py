@@ -1,3 +1,4 @@
+from acceleration_smoothing import smooth_samples
 import os
 import re
 import traceback
@@ -384,13 +385,15 @@ def _calc_segment_max_accel(segment: List[Dict]) -> Optional[Dict]:
     # ========== 步骤8：查找最大acc及对应信息（None+异常防护） ==========
     try:
         # 按acc降序排序，取第一个（最大acc），防护空列表
-        max_acc_frame = max(valid_acc_data, key=lambda x: float(x["acc"]) if isinstance(x.get("acc"), (int, float)) else -float('inf'))
+        curve = smooth_samples((row["chassis_time"], row["acc"]) for row in valid_acc_data)
+        max_time = max(curve, key=curve.get)
+        max_acc_frame = next(row for row in valid_acc_data if row["chassis_time"] == max_time)
     except (ValueError, TypeError):
         print("警告：无法计算最大加速度帧，数据异常")
         return None
 
     # 提取最大acc帧的属性，全量None/类型防护
-    max_acc_value = max_acc_frame.get("acc", 0.0)
+    max_acc_value = curve[max_acc_frame["chassis_time"]]
     max_acc_value = float(max_acc_value) if isinstance(max_acc_value, (int, float)) else 0.0
     
     max_acc_chassis_time = max_acc_frame.get("chassis_time", 0.0)

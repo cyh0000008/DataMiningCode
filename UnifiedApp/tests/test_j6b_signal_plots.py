@@ -131,7 +131,8 @@ with tempfile.TemporaryDirectory() as folder:
         ws = wb.active
         headers = header_columns(ws)
         assert "关键信号图" in headers and "绘图状态" in headers
-        assert len(ws._images) == 1, len(ws._images)
+        assert wb.sheetnames == ["Bad Case提取"], wb.sheetnames
+        assert len(ws._images) == 1 and "信号图第2页" not in headers
         cases = read_cases(ws, headers)
         cpi = next(case for case in cases if case.metric_name == "follow_stop_min_jerk")
         panel = build_evidence_panel(frame, cpi, np.ones(t.size, dtype=bool))
@@ -147,10 +148,11 @@ with tempfile.TemporaryDirectory() as folder:
     finally:
         wb.close()
     with ZipFile(report) as archive:
-        assert len([name for name in archive.namelist() if name.startswith("xl/media/")]) > 2
+        assert len([name for name in archive.namelist() if name.startswith("xl/media/")]) == 1
     generate_report_with_images(report, report, config=config)
     repeated = load_workbook(report)
     try:
+        assert repeated.sheetnames == ["Bad Case提取"]
         assert len(repeated.active._images) == 1
     finally:
         repeated.close()
