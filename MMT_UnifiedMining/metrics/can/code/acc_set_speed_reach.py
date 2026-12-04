@@ -10,6 +10,8 @@ from longitudinal_preprocessor import is_front_clear, with_leadone_candidate
 from metrics.can.code.acc_unreasonable_low_speed_count import (
     _find_topic_file, _nearest_frame, _normalize_source_folders, _parse_fusion_object_file,
     _parse_unp_planning_file,
+    _frames_on_can_clock,
+    _uses_recorded_can_clock,
 )
 
 
@@ -109,13 +111,15 @@ def analyze_acc_set_speed_reach(
         )
         if fusion_file is not None:
             fusion_frames.extend(_parse_fusion_object_file(fusion_file))
-    fusion_frames.sort(key=lambda frame: float(frame["timestamp_ms"]))
+    fusion_sensor_frames = sorted(fusion_frames, key=lambda frame: frame["timestamp_ms"])
+    fusion_sensor_times = [frame["timestamp_ms"] for frame in fusion_sensor_frames]
+    fusion_frames = _frames_on_can_clock(fusion_frames, start_timestamp)
     if not fusion_frames:
         result = _empty_result(start_timestamp, end_timestamp)
         result["skip_reason"] = "missing fusion object file or no parseable fusion frames"
         return result
     fusion_times = [float(frame["timestamp_ms"]) for frame in fusion_frames]
-    unp_frames.sort(key=lambda frame: float(frame["timestamp_ms"]))
+    unp_frames = _frames_on_can_clock(unp_frames, start_timestamp)
     unp_times = [float(frame["timestamp_ms"]) for frame in unp_frames]
     if not unp_frames:
         print("警告：设速到达缺少UNP规划数据，仅使用原位置前车候选")
@@ -138,8 +142,12 @@ def analyze_acc_set_speed_reach(
         fusion, _gap = _nearest_frame(fusion_frames, fusion_times, float(timestamp) * 1000.0, 300.0)
         unp, _ = _nearest_frame(unp_frames, unp_times, float(timestamp) * 1000.0, 300.0)
         if unp and unp.get("fusion_meta_ms") is not None:
-            fusion, _gap = _nearest_frame(fusion_frames, fusion_times, unp["fusion_meta_ms"], 300.0)
-        fusion_matches_can = fusion is not None and abs(float(fusion["timestamp_ms"]) - float(timestamp) * 1000.0) <= 300.0
+            fusion, _gap = _nearest_frame(fusion_sensor_frames, fusion_sensor_times, unp["fusion_meta_ms"], 300.0)
+        fusion_matches_can = False
+        if fusion is not None:
+            fusion_time_ms = (fusion["recorded_time_ms"] if _uses_recorded_can_clock(fusion, start_timestamp)
+                              else fusion["timestamp_ms"])
+            fusion_matches_can = abs(fusion_time_ms - float(timestamp) * 1000.0) <= 300.0
         if fusion_matches_can:
             matched_count += 1
         if unp_frames and unp is None:

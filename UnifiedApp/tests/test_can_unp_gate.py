@@ -179,6 +179,24 @@ with tempfile.TemporaryDirectory() as tmp:
     finally:
         wb.close()
 
+    # Epoch CAN recordings can carry relative UNP message stamps.
+    write_unp(folder, [100., 100.5, 101.], [True, True, False])
+    path = folder / "_unp_planning_info.txt"
+    text = path.read_text(encoding="utf-8")
+    for index, record_ns in enumerate((1796006451422912112, 1796006451922912112, 1796006452422912112)):
+        text = text.replace(str(1000000000000000000 + index), str(record_ns))
+    path.write_text(text, encoding="utf-8")
+    parser._UNP_PARSE_CACHE.clear()
+    epoch = 1796006451.422912
+    gate = UnpActiveGate([str(folder)], epoch - 0.55)
+    assert gate.apply([epoch - 0.55, epoch, epoch + 1], [1, 1, 1]) == [0, 1, 0]
+    try:
+        gate.states([epoch - 0.55])
+    except UnpAlignmentError:
+        pass
+    else:
+        raise AssertionError("edge samples alone do not establish UNP coverage")
+
     # Same 300 ms nearest-frame tolerance as the existing CAN/Topic scene logic.
     write_unp(folder, [100.], [True])
     gate = UnpActiveGate([str(folder)])

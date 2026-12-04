@@ -136,8 +136,8 @@ def analyze_acc_unreasonable_low_speed(
 ) -> dict[str, object]:
     session = session_or_h5_path if isinstance(session_or_h5_path, FolderSession) else FolderSession(session_or_h5_path)
     source_folders = _normalize_source_folders(folder_path, Path(session.primary_h5_file).parent)
-    topic_context = _load_topic_context(source_folders, topic_match_tolerance_ms)
     start_timestamp, end_timestamp = session.common_time_range(REQUIRED_SIGNALS)
+    topic_context = _load_topic_context(source_folders, topic_match_tolerance_ms, start_timestamp)
     if not topic_context["unp_frames"]:
         return _empty_result(
             start_timestamp,
@@ -213,7 +213,8 @@ def analyze_acc_unreasonable_low_speed(
         lead_fusion = fusion_frame
         if unp_frame and unp_frame.get("fusion_meta_ms") is not None:
             lead_fusion, _ = _nearest_frame(
-                fusion_frames, fusion_timestamps, unp_frame["fusion_meta_ms"], topic_match_tolerance_ms,
+                topic_context["fusion_sensor_frames"], topic_context["fusion_sensor_timestamps"],
+                unp_frame["fusion_meta_ms"], topic_match_tolerance_ms,
             )
         combined = with_leadone_candidate(lead_fusion or {}, lead)
         no_front_target = (
@@ -594,7 +595,7 @@ def _normalize_source_folders(
     return folders or [default_folder]
 
 
-def _load_topic_context(folder_paths: list[Path], tolerance_ms: float) -> dict[str, object]:
+def _load_topic_context(folder_paths: list[Path], tolerance_ms: float, can_start_s: float) -> dict[str, object]:
     unp_files: list[Path] = []
     fusion_files: list[Path] = []
     unp_frames: list[dict[str, object]] = []
@@ -638,8 +639,9 @@ def _load_topic_context(folder_paths: list[Path], tolerance_ms: float) -> dict[s
             fusion_files.append(fusion_file)
             fusion_frames.extend(_parse_fusion_object_file(fusion_file))
 
-    unp_frames.sort(key=lambda frame: float(frame["timestamp_ms"]))
-    fusion_frames.sort(key=lambda frame: float(frame["timestamp_ms"]))
+    fusion_sensor_frames = sorted(fusion_frames, key=lambda frame: frame["timestamp_ms"])
+    unp_frames = _frames_on_can_clock(unp_frames, can_start_s)
+    fusion_frames = _frames_on_can_clock(fusion_frames, can_start_s)
 
     return {
         "folder_paths": [str(path) for path in folder_paths],
@@ -652,6 +654,8 @@ def _load_topic_context(folder_paths: list[Path], tolerance_ms: float) -> dict[s
         "fusion_files": [str(path) for path in fusion_files],
         "unp_frames": unp_frames,
         "fusion_frames": fusion_frames,
+        "fusion_sensor_frames": fusion_sensor_frames,
+        "fusion_sensor_timestamps": [frame["timestamp_ms"] for frame in fusion_sensor_frames],
         "unp_timestamps": [float(frame["timestamp_ms"]) for frame in unp_frames],
         "fusion_timestamps": [float(frame["timestamp_ms"]) for frame in fusion_frames],
     }
@@ -729,6 +733,7 @@ def _parse_unp_planning_file(file_path: Path) -> list[dict[str, object]]:
         frames.append(
             {
                 "timestamp_ms": timestamp_ms,
+                "recorded_time_ms": int(match.group(1)) / 1_000_000,
                 "np_on": function == "UNP" if function else None,
                 "leadone_info": parse_leadone_info(match.group(2)),
                 "fusion_meta_ms": float(fusion_meta_match.group(1)) if fusion_meta_match else None,
@@ -807,6 +812,7 @@ def _parse_fusion_object_file(file_path: Path) -> list[dict[str, object]]:
         frames.append(
             {
                 "timestamp_ms": timestamp_ms,
+                "recorded_time_ms": int(match.group(1)) / 1_000_000,
                 "has_front_target": has_front_target,
                 "has_close_front_target": has_close_front_target,
                 "closest_front_x": closest_front_x,
@@ -873,6 +879,25 @@ def _is_traffic_light_stop(unp_frame: dict[str, object], max_stop_distance_m: fl
     if stop_distance < 0.0:
         return False
     return stop_distance <= max_stop_distance_m
+
+
+def _uses_recorded_can_clock(frame: dict[str, object], can_start_s: float | None) -> bool:
+    # Epoch CAN and a relative message stamp require the recorder's epoch clock.
+    epoch_floor_ms = 1_000_000_000_000
+    return (
+        can_start_s is not None
+        and can_start_s * 1000 >= epoch_floor_ms
+        and frame["timestamp_ms"] < epoch_floor_ms <= frame.get("recorded_time_ms", 0)
+    )
+
+
+def _frames_on_can_clock(frames: list[dict[str, object]], can_start_s: float | None) -> list[dict[str, object]]:
+    aligned = [
+        dict(frame, timestamp_ms=frame["recorded_time_ms"])
+        if _uses_recorded_can_clock(frame, can_start_s) else frame
+        for frame in frames
+    ]
+    return sorted(aligned, key=lambda frame: frame["timestamp_ms"])
 
 
 def _extract_stamp_ms(text: str) -> float | None:

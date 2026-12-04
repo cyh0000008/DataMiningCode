@@ -1186,7 +1186,7 @@ def make_plot_loader(config: UnifiedConfig, metrics_by_pipeline: dict[str, list[
                 raise ValueError("无法确定原始 CAN 时间起点")
             row["plot_origin_s"] = origin
             from can_unp_gate import UnpActiveGate, requires_unp
-            gate = UnpActiveGate(context["context_folder_paths"]) if requires_unp(metric.module) else None
+            gate = UnpActiveGate(context["context_folder_paths"], origin) if requires_unp(metric.module) else None
             return can_series(context["session"], list(getattr(metric.module, "REQUIRED_SIGNALS", [])),
                               origin, unp_gate=gate)
         frames = load_topic_frames_cached(folder)
@@ -1328,7 +1328,7 @@ def process_can_folder(
     unp_error = ""
     if any(requires_unp(metric.module) for metric in pending_metrics):
         try:
-            unp_gate = UnpActiveGate(folder_context["context_folder_paths"])
+            unp_gate = UnpActiveGate(folder_context["context_folder_paths"], segment_start_timestamp)
             if session is not None:
                 validate_coverage(unp_gate, session, [metric.module for metric in pending_metrics])
         except (OSError, ValueError) as exc:
