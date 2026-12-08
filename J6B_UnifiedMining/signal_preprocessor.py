@@ -239,7 +239,54 @@ class H5SignalReader:
             return None
 
 
-def build_signal_frame(h5_path: Union[str, Path], config: Mapping[str, Any]) -> SignalFrame:
+# Report-only channels. Match the decoded name without binding to a DBC revision.
+BAD_CASE_SIGNAL_SOURCES = {
+    "plot_eth_speed": ("VehSpd_Internal", True),
+    "plot_fusion_status": ("FLT1_Fusing_Status", True),
+    "plot_planned_acceleration": ("MRR_ACCTargetAx", True),
+    "plot_brake_pedal": ("IBrkPdlPos", False),
+    "plot_transmission_gear": ("ITransEstGear_TCM", False),
+    "plot_engine_speed": ("IEngSpd", False),
+    "plot_vertical_acceleration": ("IIMUVertAccPrim", False),
+}
+
+
+def load_bad_case_signals(reader: H5SignalReader, axis: np.ndarray) -> Dict[str, np.ndarray]:
+    matches: Dict[Tuple[str, bool], List[str]] = {}
+    requested = set(BAD_CASE_SIGNAL_SOURCES.values())
+
+    def collect(path: str, item: Any) -> None:
+        if not isinstance(item, h5py.Dataset):
+            return
+        is_ethernet = any(part.lower().startswith("eth") for part in path.split("/"))
+        if item.dtype.names and "timestamp" in item.dtype.names:
+            candidates = ((name, f"{path}.{name}") for name in item.dtype.names)
+        elif "/signals/" in path:
+            candidates = ((path.rsplit("/", 1)[-1], path),)
+        else:
+            return
+        for name, signal_path in candidates:
+            key = (name, is_ethernet)
+            if key in requested:
+                matches.setdefault(key, []).append(signal_path)
+
+    reader._root.visititems(collect)
+    fields = {}
+    channel_order = {"ch3": 0, "ch4": 1, "ch2": 2, "ch1": 3}
+    for field, source in BAD_CASE_SIGNAL_SOURCES.items():
+        paths = sorted(matches.get(source, ()), key=lambda path: (
+            channel_order.get(path.split("/", 1)[0], 4), path
+        ))
+        series = reader.get_any(paths)
+        if series is None:
+            continue
+        values = sample_nearest(series.timestamps, series.values, axis).astype(float)
+        values[(axis < series.timestamps[0]) | (axis > series.timestamps[-1])] = np.nan
+        fields[field] = values
+    return fields
+
+
+def build_signal_frame(h5_path: Union[str, Path], config: Mapping[str, Any], *, for_bad_case: bool = False) -> SignalFrame:
     signals = dict(config.get("signals", {}))
     optional_signals = dict(config.get("optional_signals", {}))
     if not signals:
@@ -318,6 +365,9 @@ def build_signal_frame(h5_path: Union[str, Path], config: Mapping[str, Any]) -> 
                 trigger_field[nearest[abs(axis[nearest] - triggers) <= 0.15]] = True
             fields["road_excitation_trigger"] = trigger_field
             break
+
+        if for_bad_case:
+            fields.update(load_bad_case_signals(reader, axis))
 
         base_group = reader.base_group
 

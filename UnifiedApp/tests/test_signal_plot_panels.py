@@ -16,8 +16,10 @@ from pathlib import Path
 import tempfile
 import numpy as np
 from PIL import Image
+from unittest.mock import patch
+import bad_case_image_report
 from signal_preprocessor import SignalFrame
-from bad_case_image_report import build_panels, draw_case_plot, CaseRow, format_tick, y_range, wants_front_panel
+from bad_case_image_report import build_panels, draw_case_plot, CaseRow, format_tick, y_range
 
 t = np.linspace(0, 10, 101)
 fields = {"time_s": t, "acceleration": np.sin(t)}
@@ -53,9 +55,12 @@ for panel in panels:
         assert len(panel.lines) == 2 and panel.unit == "m/s2"
     elif panel.title.startswith("前车 / Cut-in："):
         assert 1 <= len(panel.lines) <= 2
-    else:
+    elif panel.title not in {"车速与设速", "驱动扭矩", "制动扭矩"}:
         assert len(panel.lines) == 1, (panel.title, len(panel.lines))
 by_label = {line.label: panel for panel in panels for line in panel.lines}
+assert by_label["IACCATC_AxlTrqRq"] is by_label["IActAxleTrq"]
+assert by_label["IACCBSCE_ACCTrq1"] is by_label["ICSTBATS_TrqVl"]
+assert by_label["IVehSpdAvgDrvn_1"] is by_label["IVehSpdAvgNDrvn"] is by_label["IACCDrvrSeltdSpd"]
 for label, unit in (("前车距离", "m"), ("TTC", "s"), ("前车速度", "km/h"),
                     ("坡度", "deg"), ("曲率", "1/m"), ("挡位", "enum"),
                     ("左前轮速", "raw"), ("非驱动轮车速", "km/h")):
@@ -68,12 +73,11 @@ assert by_label["前车速度"] is by_label["Cut-in速度"]
 np.testing.assert_allclose(by_label["前车速度"].lines[1].values, 10.8)
 for metric in ("curvature_min_acc", "stop2go_start_time", "slope_no_frnt_acc",
                "follow_start_latency", "acc_set_speed_reach", "acc_unreasonable_low_speed_count"):
-    assert wants_front_panel(metric), metric
     assert any(p.title.startswith("前车 / Cut-in：") for p in build_panels(frame, metric, mask)), metric
-assert not wants_front_panel("acc_rollback_count")
+assert any(p.title.startswith("前车 / Cut-in：") for p in build_panels(frame, "acc_rollback_count", mask))
 np.testing.assert_allclose(by_label["TTC"].lines[0].values, 200.)
 np.testing.assert_allclose(by_label["曲率"].lines[0].values, .004)
-np.testing.assert_allclose(by_label["弯道限速"].lines[0].values, 180.)
+np.testing.assert_allclose(next(line.values for line in by_label["Debug_uint_Reserved_48"].lines if line.label == "Debug_uint_Reserved_48"), 180.)
 np.testing.assert_allclose(by_label["前车速度"].lines[0].values, 7.2)
 assert format_tick(.004) != format_tick(.005)
 assert format_tick(100.001, .001) != format_tick(100.002, .001)
@@ -95,12 +99,14 @@ assert not any(
 with tempfile.TemporaryDirectory() as folder:
     path = Path(folder) / "separate_panels.png"
     case = CaseRow(2, name, "synthetic", 3., 6., 10., "")
-    draw_case_plot(frame, case, path)
+    with patch.object(bad_case_image_report, "draw_panel", wraps=bad_case_image_report.draw_panel) as draw_panel:
+        draw_case_plot(frame, case, path)
+    expected_titles = {panel.title for panel in build_panels(frame, name, mask)}
+    assert len(expected_titles) > 16
+    assert {call.args[2].title for call in draw_panel.call_args_list} == expected_titles
+    assert list(Path(folder).glob("separate_panels*.png")) == [path]
     with Image.open(path) as image:
-        count = len(build_panels(frame, name, mask))
-        assert image.height >= 180 + min(count, 12) * 240
         image.verify()
-    assert len(list(Path(folder).glob("separate_panels*.png"))) == (count + 11) // 12
 '''],
             cwd=ROOT / "J6B_UnifiedMining",
             env={**os.environ, "PYTHONIOENCODING": "utf-8"},

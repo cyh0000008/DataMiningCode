@@ -91,7 +91,7 @@ class FrameCache:
         return self.cache[cache_key]
 
     def _build_frame(self, source_path: str, needed_end_s: float) -> SignalFrame:
-        frame = build_signal_frame(source_path, self.config)
+        frame = build_signal_frame(source_path, self.config, for_bad_case=True)
         if frame.length < 2 or needed_end_s <= float(frame.time_s[-1]) + 1e-9:
             return frame
 
@@ -112,7 +112,10 @@ class FrameCache:
         )
         if not is_continuous:
             return frame
-        next_frame = build_signal_frame(next_path, self.config)
+        next_frame = build_signal_frame(next_path, self.config, for_bad_case=True)
+        # A channel can be present only in the second recording.
+        for name in next_frame.fields.keys() - frame.fields.keys():
+            frame.fields[name] = np.full(frame.length, np.nan)
         return stitch_signal_frames(frame, next_frame, next_offset_s)
 
 
@@ -291,9 +294,6 @@ def generate_report_with_images(
                 add_image_to_sheet(sheet, case.row_index, image_col, image_path)
                 full_image = plot_dir / image_path.name
                 shutil.copy2(image_path, full_image)
-                pages = sorted(temp_dir.glob(image_path.stem + "_page*.png"))
-                for page in pages:
-                    shutil.copy2(page, plot_dir / page.name)
                 status_cell = sheet.cell(case.row_index, image_col + 1, "已生成")
                 status_cell.hyperlink = None
                 status_cell.style = "Normal"
@@ -453,7 +453,7 @@ def style_output_workbook(sheet: Any, image_col: int) -> None:
             sheet.cell(row=row, column=col).alignment = Alignment(vertical="center", wrap_text=True)
 
 
-def draw_case_plot(frame: SignalFrame, case: CaseRow, output_path: Path, page_panels=None) -> None:
+def draw_case_plot(frame: SignalFrame, case: CaseRow, output_path: Path) -> None:
     if frame.length < 2:
         raise ValueError("H5 信号长度不足")
     t = frame.time_s.astype(float)
@@ -466,13 +466,13 @@ def draw_case_plot(frame: SignalFrame, case: CaseRow, output_path: Path, page_pa
     if int(np.sum(mask)) < 2:
         raise ValueError("case 附近可绘制采样点不足")
 
-    panels = build_panels(frame, case.metric_name, mask) if page_panels is None else page_panels
+    panels = build_panels(frame, case.metric_name, mask)
     if not panels:
         raise ValueError("没有可绘制的关键信号")
 
-    evidence = build_evidence_panel(frame, case, mask) if page_panels is None else None
+    evidence = build_evidence_panel(frame, case, mask)
     measure = case.values.get("screening_measure")
-    if (page_panels is None and case.values.get("acceleration_smoothing_window_s")
+    if (case.values.get("acceleration_smoothing_window_s")
             and measure in {"smoothed_decel_range", "ttc_at_ego_decel"}):
         event_mask = (t >= case.start_s) & (t <= case.end_s)
         field = "acceleration" if measure == "smoothed_decel_range" else "acceleration_total"
@@ -485,28 +485,29 @@ def draw_case_plot(frame: SignalFrame, case: CaseRow, output_path: Path, page_pa
         ], thresholds=[("减速触发阈值", -0.5)] if measure == "ttc_at_ego_decel" else []))
     if evidence is not None:
         panels.insert(0, evidence)
-    if len(panels) > 12:
-        for index, offset in enumerate(range(0, len(panels), 12), 1):
-            page_path = output_path if index == 1 else output_path.with_name(f"{output_path.stem}_page{index:02d}.png")
-            draw_case_plot(frame, case, page_path, panels[offset:offset + 12])
-        return
     markers = evidence_markers(case)
     for panel in panels:
         panel.markers = markers
     fonts = FontSet()
-    height = max(PLOT_HEIGHT, 180 + len(panels) * 240)
-    image = Image.new("RGB", (PLOT_WIDTH, height), (246, 248, 252))
+    # Excel embeds one image per case. Fit all panels in that image, since
+    # external continuation pages are not visible in the workbook.
+    columns = max(1, math.ceil(math.sqrt(len(panels) * 240 * EXCEL_IMAGE_WIDTH / (PLOT_WIDTH * 530))))
+    panel_rows = math.ceil(len(panels) / columns)
+    height = max(PLOT_HEIGHT, 180 + panel_rows * 240)
+    image = Image.new("RGB", (columns * PLOT_WIDTH, height), (246, 248, 252))
     draw = ImageDraw.Draw(image)
     draw_plot_header(draw, fonts, case, window_start, window_end)
 
-    panel_count = len(panels)
+    panel_count = panel_rows
     panel_top = 150
     panel_gap = 12
     panel_height = int((height - panel_top - 22 - panel_gap * (panel_count - 1)) / panel_count)
     rel_t = t[mask]
     for panel_index, panel in enumerate(panels):
-        top = panel_top + panel_index * (panel_height + panel_gap)
-        box = (22, top, PLOT_WIDTH - 22, top + panel_height)
+        row, column = divmod(panel_index, columns)
+        top = panel_top + row * (panel_height + panel_gap)
+        left = column * PLOT_WIDTH
+        box = (left + 22, top, left + PLOT_WIDTH - 22, top + panel_height)
         draw_panel(draw, box, panel, rel_t, start_s, end_s, fonts)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     image.save(output_path)
@@ -696,12 +697,19 @@ def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray) -> List
         acceleration = frame.col("acceleration").astype(float)
         smoothed = time_window_moving_average(t, acceleration, JERK_SMOOTHING_WINDOW_S)
         acc_lines.append(PlotLine("加速度（0.3s平滑）", smoothed[mask], (226, 139, 29)))
+    acc_lines.extend(signal_lines(frame, mask, [
+        ("MRR_ACCTargetAx", "plot_planned_acceleration", 1.0, (190, 24, 93), False),
+    ]))
     if acc_lines:
         panels.append(PlotPanel("纵向加速度", "m/s2", acc_lines))
-    if frame.has("vertical_acceleration") and np.any(np.isfinite(frame.col("vertical_acceleration")[mask])):
+    vertical_lines = signal_lines(frame, mask, [
+        ("IIMUVertAccPrim", "vertical_acceleration", 1.0, (14, 116, 144), False),
+    ]) or signal_lines(frame, mask, [
+        ("IIMUVertAccPrim（原始）", "plot_vertical_acceleration", 1.0, (14, 116, 144), False),
+    ])
+    if vertical_lines:
         panels.append(PlotPanel(
-            "垂向加速度（路面激励）", "m/s2",
-            [PlotLine("IIMUVertAccPrim", frame.col("vertical_acceleration")[mask], (14, 116, 144))],
+            "垂向加速度（路面激励）", "m/s2", vertical_lines,
             thresholds=[("排除下限", 8.31), ("排除上限", 11.31)],
         ))
     if frame.has("acceleration"):
@@ -711,67 +719,89 @@ def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray) -> List
             [PlotLine("jerk", jerk[mask], (111, 66, 193))],
         ))
 
-    speed_lines: List[PlotLine] = []
-    if frame.has("ego_speed"):
-        speed_lines.append(PlotLine("自车车速", frame.col("ego_speed").astype(float)[mask], (5, 150, 105), step=True))
-    if frame.has("set_speed"):
-        speed_lines.append(PlotLine("SetSpeed", frame.col("set_speed").astype(float)[mask], (107, 114, 128), step=True))
-    if frame.has("curv_speed_limit") and np.any(np.isfinite(frame.col("curv_speed_limit")[mask])):
-        speed_lines.append(PlotLine("弯道限速", frame.col("curv_speed_limit").astype(float)[mask] * 3.6, (220, 38, 38), step=True))
-    for line in speed_lines:
-        panels.append(PlotPanel("车速：" + line.label, "km/h", [line]))
+    groups = (
+        ("车速与设速", "km/h", [
+            ("IVehSpdAvgDrvn_1", "ego_speed", 1.0, (5, 150, 105), True),
+            ("IVehSpdAvgNDrvn", "ego_speed_non_driven", 1.0, (36, 104, 179), True),
+            ("VehSpd_Internal", "plot_eth_speed", 1.0, (111, 66, 193), True),
+            ("IACCDrvrSeltdSpd", "set_speed", 1.0, (217, 119, 6), True),
+            ("Debug_uint_Reserved_48", "curv_speed_limit", 3.6, (220, 38, 38), True),
+        ]),
+        ("目标融合与切入状态", "enum", [
+            ("FLT1_Fusing_Status", "plot_fusion_status", 1.0, (15, 118, 110), True),
+            ("Cut-in flag", "flt1_cutin_flag", 1.0, (220, 38, 38), True),
+        ]),
+        ("踏板开度", "%", [
+            ("IBrkPdlPos", "plot_brake_pedal", 1.0, (220, 38, 38), False),
+            ("IAccActPos", "accelerator_pedal_pos", 1.0, (36, 104, 179), False),
+        ]),
+        ("油门 Override", "enum", [
+            ("IAccPdlOvrrdAtv", "pedal_override", 1.0, (220, 38, 38), True),
+        ]),
+        ("驱动扭矩", "Nm", [
+            ("IACCATC_AxlTrqRq", "control_drive_request_torque", 1.0, (22, 101, 52), False),
+            ("IActAxleTrq", "actual_drive_torque", 1.0, (36, 104, 179), False),
+        ]),
+        ("制动扭矩", "Nm", [
+            ("IACCBSCE_ACCTrq1", "control_brake_request_torque", 1.0, (37, 99, 235), False),
+            ("ICSTBATS_TrqVl", "actual_brake_torque", 1.0, (249, 115, 22), False),
+        ]),
+        ("变速器挡位", "enum", [
+            ("ITransEstGear_TCM", "plot_transmission_gear", 1.0, (36, 104, 179), True),
+        ]),
+        ("发动机转速", "rpm", [
+            ("IEngSpd", "plot_engine_speed", 1.0, (36, 104, 179), False),
+        ]),
+    )
+    for title, unit, specs in groups:
+        lines = signal_lines(frame, mask, specs)
+        if lines:
+            panels.append(PlotPanel(title, unit, lines))
 
-    if wants_front_panel(metric_name):
-        for title, unit, specs in (
-            ("距离", "m", [
-                ("前车距离", "front_range", 1.0, (15, 118, 110), False),
-                ("Cut-in距离", "cutin_range_x", 1.0, (220, 38, 38), False),
-            ]),
-            ("TTC", "s", [
-                ("TTC", "front_ttc", 1.0, (15, 118, 110), False),
-                ("Cut-in TTC", "cutin_ttc_calc", 1.0, (220, 38, 38), False),
-            ]),
-            ("速度", "km/h", [
-                ("前车速度", "front_velocity_abs", 3.6, (15, 118, 110), True),
-                ("Cut-in速度", "cutin_velocity_abs", 3.6, (220, 38, 38), True),
-            ]),
-            ("加速度", "m/s2", [
-                ("前车加速度", "front_accel", 1.0, (15, 118, 110), False),
-                ("Cut-in加速度", "cutin_accel_x", 1.0, (220, 38, 38), False),
-            ]),
-            ("目标ID", "enum", [
-                ("前车ID", "front_target_id", 1.0, (15, 118, 110), True),
-                ("Cut-in ID", "cutin_target_id", 1.0, (220, 38, 38), True),
-            ]),
-            ("有效状态", "enum", [
-                ("前车有效", "front_valid", 1.0, (15, 118, 110), True),
-                ("Cut-in有效", "cutin_valid", 1.0, (220, 38, 38), True),
-            ]),
-        ):
-            lines = signal_lines(frame, mask, specs)
-            visible = []
-            for line in lines:
-                validity = "cutin_valid" if line.label.startswith("Cut-in") else "front_valid"
-                if title != "有效状态" and frame.has(validity):
-                    line.values = np.where(frame.col(validity)[mask].astype(bool), line.values, np.nan)
-                if np.any(np.isfinite(line.values)):
-                    visible.append(line)
-            if visible:
-                panels.append(PlotPanel("前车 / Cut-in：" + title, unit, visible))
+    # Target distance, speed and acceleration are common context for every metric.
+    for title, unit, specs in (
+        ("距离", "m", [
+            ("前车距离", "front_range", 1.0, (15, 118, 110), False),
+            ("Cut-in距离", "cutin_range_x", 1.0, (220, 38, 38), False),
+        ]),
+        ("TTC", "s", [
+            ("TTC", "front_ttc", 1.0, (15, 118, 110), False),
+            ("Cut-in TTC", "cutin_ttc_calc", 1.0, (220, 38, 38), False),
+        ]),
+        ("速度", "km/h", [
+            ("前车速度", "front_velocity_abs", 3.6, (15, 118, 110), True),
+            ("Cut-in速度", "cutin_velocity_abs", 3.6, (220, 38, 38), True),
+        ]),
+        ("加速度", "m/s2", [
+            ("前车加速度", "front_accel", 1.0, (15, 118, 110), False),
+            ("Cut-in加速度", "cutin_accel_x", 1.0, (220, 38, 38), False),
+        ]),
+        ("目标ID", "enum", [
+            ("前车ID", "front_target_id", 1.0, (15, 118, 110), True),
+            ("Cut-in ID", "cutin_target_id", 1.0, (220, 38, 38), True),
+        ]),
+        ("有效状态", "enum", [
+            ("前车有效", "front_valid", 1.0, (15, 118, 110), True),
+            ("Cut-in有效", "cutin_valid", 1.0, (220, 38, 38), True),
+        ]),
+    ):
+        lines = signal_lines(frame, mask, specs)
+        visible = []
+        for line in lines:
+            validity = "cutin_valid" if line.label.startswith("Cut-in") else "front_valid"
+            if title != "有效状态" and frame.has(validity):
+                line.values = np.where(frame.col(validity)[mask].astype(bool), line.values, np.nan)
+            if np.any(np.isfinite(line.values)):
+                visible.append(line)
+        if visible:
+            panels.append(PlotPanel("前车 / Cut-in：" + title, unit, visible))
 
-    if wants_torque_panel(metric_name):
-        torque_lines = signal_lines(
-            frame,
-            mask,
-            [
-                ("驱动请求扭矩", "control_drive_request_torque", 1.0, (22, 101, 52), False),
-                ("实车驱动扭矩", "actual_drive_torque", 1.0, (34, 139, 34), False),
-                ("制动请求扭矩", "control_brake_request_torque", 1.0, (37, 99, 235), False),
-                ("实车制动扭矩", "actual_brake_torque", 1.0, (249, 115, 22), False),
-            ],
-        )
-        for line in torque_lines:
-            panels.append(PlotPanel("扭矩：" + line.label, "Nm", [line]))
+    common_panels = list(panels)
+    extra_titles = {"前车 / Cut-in：TTC", "前车 / Cut-in：目标ID", "前车 / Cut-in：有效状态",
+                    "持续 jerk（0.3s多点拟合）"}
+    panels = [panel for panel in panels if panel.title not in extra_titles]
+    common_count = len(panels)
+    panels.extend(panel for panel in common_panels if panel.title in extra_titles)
 
     road_lines = signal_lines(
         frame,
@@ -826,7 +856,11 @@ def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray) -> List
     # Keep the complete preprocessed evidence available even when name-based
     # panel selection misses a scene gate or a metric-specific dependency.
     for field_name, raw_values in frame.fields.items():
-        if field_name in {"time_s", "time_ms"}:
+        if field_name.startswith("plot_") or field_name in {"time_s", "time_ms", "vertical_acceleration",
+                "acceleration", "ego_speed", "ego_speed_non_driven", "set_speed", "curv_speed_limit",
+                "flt1_cutin_flag", "accelerator_pedal_pos", "pedal_override",
+                "control_drive_request_torque", "actual_drive_torque",
+                "control_brake_request_torque", "actual_brake_torque"}:
             continue
         if field_name.lower().startswith(("abs_", "tcs_", "vcs_", "vse_")):
             continue
@@ -840,22 +874,7 @@ def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray) -> List
             "判定信号：" + field_name, "raw",
             [PlotLine(field_name, values, (36, 104, 179), step=values.dtype == bool)],
         ))
-    return prioritize_panels(metric_name, panels)
-
-
-def wants_front_panel(metric_name: str) -> bool:
-    text = metric_name.lower()
-    tokens = (
-        "follow", "front", "frnt", "ttc", "cutin", "brake_tap",
-        "heavy_braking", "low_speed", "curvature", "stop2go", "slope", "set_speed_reach",
-    )
-    return any(token in text for token in tokens) or text in {"点刹", "重制动", "不合理低速"}
-
-
-def wants_torque_panel(metric_name: str) -> bool:
-    text = metric_name.lower()
-    tokens = ("torque", "jerkiness", "shake", "brake", "rollback", "override", "start_no_override", "点刹", "重制动", "顿挫")
-    return any(token in text for token in tokens)
+    return panels[:common_count] + prioritize_panels(metric_name, panels[common_count:])
 
 
 def wants_road_panel(metric_name: str) -> bool:

@@ -99,6 +99,19 @@ with tempfile.TemporaryDirectory() as folder:
         signals = group.create_group("signals")
         for name, values in data.items():
             signals.create_dataset(name, data=values)
+    with h5py.File(h5path, "a") as h5:
+        eth = h5.create_group("ch4/Eth_Debug_CAN5/report")
+        eth.create_dataset("timestamp", data=t)
+        eth_signals = eth.create_group("signals")
+        eth_signals.create_dataset("VehSpd_Internal", data=np.full(t.size, 25.))
+        eth_signals.create_dataset("FLT1_Fusing_Status", data=np.ones(t.size))
+        eth_signals.create_dataset("MRR_ACCTargetAx", data=accel)
+        bus = h5.create_group("ch3/CAN_PB")
+        compound = np.zeros(t.size, dtype=[("timestamp", "f8"), ("IBrkPdlPos", "f8"), ("IEngSpd", "f8")])
+        compound["timestamp"] = t
+        compound["IBrkPdlPos"] = 10.
+        compound["IEngSpd"] = 1200.
+        bus.create_dataset("additional", data=compound)
     config = {
         "input_path": [str(work)], "powertrain_type": "PHEV",
         "signals": {name: "sample/signals/" + name for name in data},
@@ -106,6 +119,15 @@ with tempfile.TemporaryDirectory() as folder:
         "bad_case_signal_plots": True, "output_dir": str(work / "run"),
         "report_name": "Longitudinal_CPI_Report",
     }
+    report_frame = build_signal_frame(h5path, config, for_bad_case=True)
+    report_panels = build_panels(report_frame, "stop2go_start_time", np.ones(t.size, dtype=bool))
+    grouped = {line.label: panel for panel in report_panels for line in panel.lines}
+    assert grouped["VehSpd_Internal"] is grouped["IVehSpdAvgDrvn_1"]
+    assert grouped["FLT1_Fusing_Status"] is grouped["Cut-in flag"]
+    assert grouped["MRR_ACCTargetAx"] is grouped["纵向加速度"]
+    assert grouped["IBrkPdlPos"].unit == "%"
+    assert grouped["IEngSpd"].unit == "rpm"
+    assert not build_signal_frame(h5path, config).has("plot_eth_speed")
     cfg = work / "config.json"
     cfg.write_text(json.dumps(config), encoding="utf-8")
     frame = build_signal_frame(h5path, config)
@@ -192,9 +214,13 @@ with tempfile.TemporaryDirectory() as folder:
                 "screening_lower": -2, "screening_upper": None, "value_time_s": 4,
             }
         case = CaseRow(2, metric.name, str(h5path), 3, 5, 1, "synthetic event", values)
+        panels = build_panels(report_frame, metric.name, np.ones(report_frame.length, dtype=bool))
+        labels = {line.label for panel in panels for line in panel.lines}
+        assert {"VehSpd_Internal", "FLT1_Fusing_Status", "Cut-in flag", "MRR_ACCTargetAx",
+                "IBrkPdlPos", "IEngSpd", "纵向加速度", "前车距离", "ACC active"} <= labels, metric.name
         draw_case_plot(frame, case, work / "all_metrics.png")
         with Image.open(work / "all_metrics.png") as image:
-            assert image.width == 1180 and image.height >= 650
+            assert image.width % 1180 == 0 and image.height >= 650
     # Disabling the switch preserves the plain report and does not invoke plotting.
     config["bad_case_signal_plots"] = False
     config["output_dir"] = str(work / "disabled")
