@@ -62,7 +62,7 @@ values = np.where(t >= 2.15, 0.02, 0.0)
 smoothed = time_window_moving_average(t, values, 0.3)
 adjacent_peak = np.max(np.abs(np.diff(smoothed) / np.diff(t)))
 jerk = jerk_from_acceleration(t, values)
-assert np.nanmax(np.abs(jerk)) < 0.2
+np.testing.assert_allclose(jerk, time_window_linear_slope(t, values, 0.3))
 assert adjacent_peak > np.nanmax(np.abs(jerk)) * 100
 
 for t in (np.array([]), np.array([0.]), np.array([0., 0.1]),
@@ -133,7 +133,7 @@ panels = build_panels(frame, "follow_stop_min_jerk", np.ones(t.size, dtype=bool)
 acc_panel = next(panel for panel in panels if panel.title == "纵向加速度")
 jerk_panel = next(panel for panel in panels if "持续 jerk" in panel.title)
 assert acc_panel.unit == "m/s2" and jerk_panel.unit == "m/s3"
-assert len(acc_panel.lines) == 2
+assert len(acc_panel.lines) == 1
 np.testing.assert_allclose(jerk_panel.lines[0].values, expected)
 ''')
 

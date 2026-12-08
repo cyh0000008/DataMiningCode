@@ -1463,6 +1463,11 @@ def process_comprehensive_frames(bag_path) -> List[Dict]:
     print(f"解析得到 {len(body_paragraphs)} 个body段落")
     print(f"解析得到 {len(mff_paragraphs)} 个mff_info段落")
 
+    from road_excitation import filter_topic_acceleration, load_vertical_samples
+    vertical_samples = load_vertical_samples(bag_path)
+    filter_topic_acceleration(chassis_paragraphs, "accleration_on_wheel", vertical_samples)
+    filter_topic_acceleration(msd_control_paragraphs, "acc_ego_real", vertical_samples)
+
     # 构建综合帧数据字典
     comprehensive_frames = _build_comprehensive_frame_dict(
         unp_paragraphs=unp_paragraphs,
@@ -1482,15 +1487,10 @@ def process_comprehensive_frames(bag_path) -> List[Dict]:
             folder_path=bag_path
         )
 
-    from road_excitation import mark_road_excitation
-    mark_road_excitation(comprehensive_frames, bag_path)
     if comprehensive_frames:
+        comprehensive_frames[0]["_road_excitation_samples"] = vertical_samples
         comprehensive_frames[0]["_stop_jerk_sources"] = {
             "control": msd_control_paragraphs, "chassis": chassis_paragraphs,
             "unp": unp_paragraphs,
         }
     return comprehensive_frames
-
-
-def is_road_excitation_clear(comp_frame: Dict) -> bool:
-    return not comp_frame.get("_road_excitation_excluded", False)

@@ -1,0 +1,23 @@
+import numpy as np
+
+from mining_common.adaptive_acceleration import cutoff_frequency, filter_longitudinal
+
+
+def test_adaptive_cutoff_calibration():
+    np.testing.assert_allclose(
+        cutoff_frequency([0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2]),
+        [7, 6.5, 6, 5.875, 5.5, 4.875, 4, 4],
+    )
+
+
+def test_vertical_excitation_strengthens_filter_without_dropping_samples():
+    t = np.arange(1000) / 100
+    a = np.sin(2 * np.pi * 12 * t)
+    a[495:505] = np.nan
+    z = np.full(t.size, 9.81)
+    z[290:335] += 2
+    baseline = filter_longitudinal(t, a)
+    filtered = filter_longitudinal(t, a, t, z)
+    np.testing.assert_array_equal(np.isnan(filtered), np.isnan(a))
+    np.testing.assert_allclose(filtered[600:625], baseline[600:625])
+    assert np.ptp(filtered[300:325]) < np.ptp(baseline[300:325])

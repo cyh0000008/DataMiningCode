@@ -50,6 +50,7 @@ def numeric(value: Any) -> float:
 def can_series(session: Any, required_signals: list[str], origin: float,
                unp_gate: Any = None) -> tuple[list[PlotSeries], list[str]]:
     from can_unp_gate import ACC_ACTIVE_SIGNALS
+    from signal_lib import LONGITUDINAL_ACCELERATION_SIGNAL
 
     if session is None:
         raise ValueError("未找到可绘制的 CAN H5")
@@ -72,9 +73,14 @@ def can_series(session: Any, required_signals: list[str], origin: float,
             axis = t[(t >= gate_range[0]) & (t <= gate_range[1])]
             unp = np.asarray(unp_gate.states(axis.tolist()), dtype=float)
             series.append(PlotSeries("Topic UNP on", "state", axis - origin, unp))
-        if label == "Acceleration" and len(t) >= 2:
-            series.append(PlotSeries("Sustained jerk (0.3s)", "m/s3", t - origin,
-                                     jerk_from_acceleration(t, values)))
+        if name == LONGITUDINAL_ACCELERATION_SIGNAL and len(t) >= 2:
+            filtered_t, filtered = session.get_signal_slice(name, t[0], t[-1])
+            filtered_t = np.asarray(filtered_t, dtype=float)
+            filtered = np.asarray(filtered, dtype=float)
+            series.append(PlotSeries("Acceleration (adaptive 7-6-4 Hz)", "m/s2",
+                                     filtered_t - origin, filtered))
+            series.append(PlotSeries("Sustained jerk (0.3s)", "m/s3", filtered_t - origin,
+                                     jerk_from_acceleration(filtered_t, filtered)))
     return series, missing
 
 
@@ -100,7 +106,7 @@ def topic_series(frames: list[dict], origin: float, metric_module=None) -> tuple
                     keys_used.add(key.value)
     definitions = [
         ("Vehicle speed", "m/s", "matched_chassis", ("vehicle_speed_average",)),
-        ("Wheel acceleration", "m/s2", "matched_chassis", ("accleration_on_wheel",)),
+        ("Wheel acceleration (adaptive 7-6-4 Hz)", "m/s2", "matched_chassis", ("accleration_on_wheel",)),
         ("Slope acceleration", "m/s2", "matched_msd_control", ("slope_acc",)),
         ("Front range", "m", "matched_fusion", ("closest_obj_x",)),
         ("Front TTC", "s", "matched_fusion", ("min_ttc",)),
@@ -130,7 +136,7 @@ def topic_series(frames: list[dict], origin: float, metric_module=None) -> tuple
                 values.extend(curve.values())
                 times.append(times[-1])
                 values.append(np.nan)
-            series.append(PlotSeries("Screening acceleration (0.3s mean)", "m/s2",
+            series.append(PlotSeries("Screening acceleration (adaptive 7-6-4 Hz)", "m/s2",
                                      np.asarray(times), np.asarray(values)))
     for label, unit, source, keys in definitions:
         samples = {}
@@ -148,14 +154,21 @@ def topic_series(frames: list[dict], origin: float, metric_module=None) -> tuple
             series.append(PlotSeries(label, unit, t, values))
         else:
             missing.append(label)
+    raw_wheel = {}
     samples = {}
     for frame in frames:
         chassis = frame.get("matched_chassis") or {}
         control = frame.get("matched_msd_control") or {}
         timestamp = numeric(chassis.get("timestamp_ms"))
         if np.isfinite(timestamp):
+            if chassis.get("accleration_on_wheel_raw") is not None:
+                raw_wheel[timestamp / 1000.0 - origin] = numeric(chassis["accleration_on_wheel_raw"])
             samples[timestamp / 1000.0 - origin] = (
                 numeric(chassis.get("accleration_on_wheel")) + numeric(control.get("slope_acc")))
+    if raw_wheel:
+        times = np.asarray(sorted(raw_wheel), dtype=float)
+        series.append(PlotSeries("Wheel acceleration (raw)", "m/s2", times,
+                                 np.asarray([raw_wheel[time] for time in times])))
     t = np.asarray(sorted(samples), dtype=float)
     acceleration = np.asarray([samples[time] for time in t], dtype=float)
     if np.count_nonzero(np.isfinite(acceleration)) >= 2:
@@ -197,6 +210,7 @@ def topic_series(frames: list[dict], origin: float, metric_module=None) -> tuple
             if keys_used is None or key in keys_used:
                 yield prefix, numeric(value)
 
+    priority = len(series)
     channels = {}
     for frame in frames:
         for source in ("unp_frame_data", "matched_chassis", "matched_fusion",
@@ -218,15 +232,11 @@ def topic_series(frames: list[dict], origin: float, metric_module=None) -> tuple
                                  np.asarray([road_samples[t] * 9.81 for t in axis])))
         for label, value in (("Road lower threshold", 8.31), ("Road upper threshold", 11.31)):
             series.append(PlotSeries(label, "m/s2", axis / 1000.0 - origin, np.full(len(axis), value)))
-        from road_excitation import exclusion_mask
-        axis = np.asarray([frame["unp_timestamp_ms"] for frame in frames], dtype=float)
-        series.append(PlotSeries("Road excitation exclusion (+/-2.5s)", "state", axis / 1000.0 - origin,
-                                 np.asarray(exclusion_mask(axis, list(road_samples.items())), dtype=float)))
     else:
         missing.append("/mla/egopose.acceleration.acceleration_local.az")
     if metric_module is not None and Path(metric_module.__file__).stem == "stop_jerk":
         for source, keys in (
-            ("control", (("acc_ego_real", "m/s2"), ("acc_ref", "m/s2"))),
+            ("control", (("acc_ego_real", "m/s2"), ("acc_ego_real_raw", "m/s2"), ("acc_ref", "m/s2"))),
             ("chassis", (("vehicle_speed_average", "m/s"), ("stationary", "state"), ("throttle_override", "state"))),
         ):
             for key, unit in keys:
@@ -235,9 +245,12 @@ def topic_series(frames: list[dict], origin: float, metric_module=None) -> tuple
                 axis = np.asarray(sorted(samples), dtype=float)
                 values = np.asarray([samples[t] for t in axis])
                 if np.any(np.isfinite(values)):
-                    series.append(PlotSeries("Stop jerk original samples: " + key, unit, axis / 1000 - origin, values))
+                    label = ("Stop jerk actual acceleration (adaptive 7-6-4 Hz)" if key == "acc_ego_real"
+                             else "Stop jerk source: " + key)
+                    series.insert(0 if source == "control" else priority, PlotSeries(
+                        label, unit, axis / 1000 - origin, values))
                     if key == "acc_ego_real" and np.all(np.isfinite(values)):
-                        series.append(PlotSeries("Stop jerk actual jerk", "m/s3", axis / 1000 - origin,
+                        series.insert(0, PlotSeries("Stop jerk actual jerk", "m/s3", axis / 1000 - origin,
                                                  jerk_from_acceleration(axis / 1000, values)))
                 else:
                     missing.append("Stop jerk original samples: " + key)

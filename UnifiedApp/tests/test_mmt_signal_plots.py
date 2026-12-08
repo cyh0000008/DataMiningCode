@@ -99,15 +99,18 @@ with tempfile.TemporaryDirectory() as folder:
             channel.create_dataset(message, data=data)
     series, missing = can_series(FolderSession(h5path), [], 100.)
     assert not missing
+    filtered = next(item for item in series if item.label == "Acceleration (adaptive 7-6-4 Hz)")
+    original = next(item for item in series if item.label == "Acceleration")
+    assert np.max(abs(filtered.values - original.values)) > 0
     jerk = next(item for item in series if item.unit == "m/s3")
     np.testing.assert_allclose(jerk.time_s, t - 100)
-    np.testing.assert_allclose(jerk.values, jerk_from_acceleration(t, next(iter(signals.values()))))
+    np.testing.assert_allclose(jerk.values, jerk_from_acceleration(t, filtered.values))
     frames = [{
         "unp_timestamp_ms": timestamp * 1000.,
         "unp_frame_data": {"NP_State": {"f_Np_on": True}, "Acc_info": {"SetSpeed": 15.},
                            "curvature_info": {"is_curv_v_limit_enable": False, "curv_velocity_limit": 30.}},
         "matched_chassis": {"timestamp_ms": timestamp * 1000., "vehicle_speed_average": 10.,
-                            "accleration_on_wheel": float(acc), "throttle_override": False},
+                            "accleration_on_wheel": float(acc), "accleration_on_wheel_raw": float(acc) + .1, "throttle_override": False},
         "matched_msd_control": {"timestamp_ms": timestamp * 1000., "slope_acc": .2},
         "matched_fusion": {"timestamp_ms": timestamp * 1000., "closest_obj_x": 25.,
                            "min_ttc": 10., "closest_obj_id": 7,
@@ -120,6 +123,8 @@ with tempfile.TemporaryDirectory() as folder:
     assert not any(item.label.startswith("matched_chassis.abs_") for item in topic)
     total = next(item for item in topic if item.label.startswith("Total acceleration"))
     np.testing.assert_allclose(total.values, np.sin(t * 3) + .2)
+    assert any(item.label == "Wheel acceleration (adaptive 7-6-4 Hz)" for item in topic)
+    assert any(item.label == "Wheel acceleration (raw)" for item in topic)
     assert len(total.time_s) == len(t)  # Repeated chassis references do not duplicate samples.
     assert any(item.label == "Candidate 2 id" and np.all(item.values == 8) for item in topic)
     assert event_spans("[Event start=1.000, end=2.000, severity=1]") == [(1., 2.)]

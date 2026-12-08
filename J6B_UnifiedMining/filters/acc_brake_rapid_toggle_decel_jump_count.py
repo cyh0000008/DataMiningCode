@@ -4,7 +4,7 @@ from typing import List
 
 import numpy as np
 
-from metric_utils import BaseMetric, MetricEvent, MetricResult, JERK_SMOOTHING_WINDOW_S, result_from_events, time_window_moving_average
+from metric_utils import BaseMetric, MetricEvent, MetricResult, result_from_events
 from signal_preprocessor import SignalFrame
 
 
@@ -55,7 +55,7 @@ class AccBrakeRapidToggleDecelJumpCountMetric(BaseMetric):
                 index = end + 1
                 continue
             raw = accel[start : end + 1]
-            smoothed = time_window_moving_average(t[start : end + 1], raw, JERK_SMOOTHING_WINDOW_S)
+            smoothed = raw
             measured = smoothed[np.isfinite(raw) & np.isfinite(smoothed)]
             if measured.size < 2:
                 index = return_index + 1
@@ -73,7 +73,7 @@ class AccBrakeRapidToggleDecelJumpCountMetric(BaseMetric):
                         "screening_measure": "smoothed_decel_range",
                         "screening_value": decel_range,
                         "screening_upper": self.decel_range_threshold,
-                        "acceleration_smoothing_window_s": JERK_SMOOTHING_WINDOW_S,
+                        "acceleration_filter": "adaptive_butterworth_7_6_4_hz",
                     },
                 ))
             index = return_index + 1

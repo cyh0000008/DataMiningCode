@@ -24,7 +24,7 @@ class StopJerkMetric(BaseMetric):
         for stop in detect_stop_times(chassis):
             if stop > primary_end:
                 continue
-            event, reason = analyze_event("J6B", Path(frame.source_path), stop, control, chassis, active)
+            event, reason = analyze_event("J6B", Path(frame.source_path), stop, control, chassis, active, acceleration_prefiltered=True)
             if event is None:
                 continue
             total += 1

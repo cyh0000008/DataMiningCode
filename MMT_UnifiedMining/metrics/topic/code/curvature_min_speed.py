@@ -1,3 +1,4 @@
+import math
 import os
 import re
 import traceback
@@ -146,7 +147,6 @@ def _get_frame_risk_params(comp_frame: Dict) -> Dict:
     # 【修改2】直接从comp_frame获取已匹配的模块数据，无需重新计算基准时间和匹配
     matched_fusion = comp_frame.get("matched_fusion")
     matched_chassis = comp_frame.get("matched_chassis")
-    matched_msd_control = comp_frame.get("matched_msd_control")
 
     # 获取Fusion相关参数（逻辑不变，仅数据源改为已匹配的结果）
     fusion_ttc = matched_fusion["min_ttc"] if (matched_fusion and "min_ttc" in matched_fusion) else None
@@ -159,7 +159,6 @@ def _get_frame_risk_params(comp_frame: Dict) -> Dict:
     # 获取Chassis相关参数（逻辑不变，数据源改为已匹配的结果）
     f_stationary = matched_chassis.get("stationary", False) if matched_chassis else False
     velocity = matched_chassis.get("vehicle_speed_average", 0) if matched_chassis else 0
-    acceleration = matched_chassis.get("accleration_on_wheel", 0) if matched_chassis else 0
     
     # 获取UNP相关参数（逻辑完全不变）
     f_np_on = lonprepro.is_acc_controlling(comp_frame)
@@ -175,8 +174,6 @@ def _get_frame_risk_params(comp_frame: Dict) -> Dict:
     # 新增：提取SetSpeed（UNP帧内的目标速度）
     set_speed = unp_frame_data.get("Acc_info", {}).get("SetSpeed", 0.0)
     
-    # 新增：提取msd_control的slope_acc（数据源改为已匹配的结果）
-    slope_acc = matched_msd_control.get("slope_acc", 0.0) if matched_msd_control else 0.0
     
     return {
         "f_redlight": f_redlight,
@@ -185,7 +182,6 @@ def _get_frame_risk_params(comp_frame: Dict) -> Dict:
         "is_non_straight_driving": is_non_straight_driving,
         "f_stationary": f_stationary,
         "velocity": velocity,
-        "accel": acceleration,
         "fusion_ttc": fusion_ttc,
         "front_clear": lonprepro.is_front_clear(matched_fusion or {}),
         "f_potential_cipv_in_trafficlight": f_potential_cipv_in_trafficlight,
@@ -194,12 +190,11 @@ def _get_frame_risk_params(comp_frame: Dict) -> Dict:
         "closest_obj_vel": closest_obj_vel,
         "closest_obj_acc": closest_obj_acc,
         "set_speed": set_speed,
-        "slope_acc": slope_acc,
         "f_curvature_control_on": f_curvature_control_on,
         "curvature_val": curvature_val,
         "curvature_spdlmt": curvature_spdlmt,
         # 【修改3】数据有效性判断改为检查comp_frame中的匹配结果
-        "has_valid_data": bool(matched_fusion and unp_frame_data and matched_chassis and matched_msd_control)
+        "has_valid_data": bool(matched_fusion and unp_frame_data and matched_chassis)
     }
 
 def _find_risk_segments(
@@ -218,7 +213,7 @@ def _find_risk_segments(
 
     if DEBUG_MODE:
         debug_file = open(DEBUG_FILE_PATH, 'w', encoding='utf-8')
-        debug_file.write("===== 最终规则风险段落搜索调试日志（含slope_acc例外逻辑）=====\n\n")
+        debug_file.write("===== 最终规则风险段落搜索调试日志=====\n\n")
 
     def write_debug_log(content: str):
         if DEBUG_MODE and debug_file:
@@ -332,120 +327,27 @@ def _find_risk_segments(
     return risk_segments
 
 def _calc_segment_curv_speed(segment: List[Dict]) -> Optional[Dict]:
-    """
-    计算风险段落的曲率半径、纵向加速度及最小速度相关参数
-    核心功能：
-    1. 计算段落内最大曲率对应的曲率半径
-    2. 计算每一帧的真实纵向加速度a = accleration_on_wheel + slope_acc（减速度 = -a）
-    3. 找到减速度从≤-0.5降到≥-0.1的转折点，在转折点后abs(减速度)<0.1的段落内找最小车速
-    4. 返回包含曲率半径、最小车速及对应参数的字典
-    """
-    # ========== 步骤1：提取并验证段落基础数据 ==========
-    if not segment:
-        print("警告：输入的segment为空，无数据可处理")
+    """Measure the minimum actual chassis speed across the valid curve segment."""
+    max_curvature = 0.0
+    minimum = None
+    for frame in segment:
+        unp = frame.get("unp_frame_data") or {}
+        chassis = frame.get("matched_chassis") or {}
+        curvature = (unp.get("curvature_info") or {}).get("max_curvature")
+        if curvature is not None and math.isfinite(curvature):
+            max_curvature = max(max_curvature, curvature)
+
+        speed = chassis.get("vehicle_speed_average")
+        if speed is None or not math.isfinite(speed) or speed < 0:
+            continue
+        if minimum is None or speed < minimum["min_vehicle_speed"]:
+            minimum = {
+                "min_vehicle_speed": speed,
+                "set_speed_at_min_speed": (unp.get("Acc_info") or {}).get("SetSpeed", 0.0),
+                "min_speed_time": chassis.get("timestamp_ms"),
+            }
+
+    if minimum is None:
         return None
-
-    # 存储关键数据的列表
-    frame_data_list = []  # 存储每帧的核心计算数据
-    curvature_values = []  # 存储每帧的max_curvature（用于找最大k）
-
-    # ========== 步骤2：遍历每帧，提取数据并计算中间值 ==========
-    for frame_idx, frame in enumerate(segment):
-        # 提取各模块数据（处理None，避免KeyError）
-        unp_frame_data = frame.get("unp_frame_data", {})
-        matched_msd_control = frame.get("matched_msd_control", {})
-        matched_chassis = frame.get("matched_chassis", {})
-
-        # -------------------- 2.1 提取曲率值（用于计算r=1/k） --------------------
-        max_curvature = unp_frame_data.get("curvature_info", {}).get("max_curvature", 0.0)
-        if max_curvature > 0:  # 仅收集非零曲率（避免后续除零）
-            curvature_values.append(max_curvature)
-
-        # -------------------- 2.2 计算真实纵向加速度a（减速度 = -a） --------------------
-        # 提取加速度相关参数（默认0.0，避免None导致计算错误）
-        accleration_on_wheel = matched_chassis.get("accleration_on_wheel", 0.0)
-        slope_acc = matched_msd_control.get("slope_acc", 0.0)
-        deceleration = accleration_on_wheel + slope_acc  # 真实纵向加速度a
-
-        # -------------------- 2.3 提取速度、时间及SetSpeed --------------------
-        vehicle_speed_average = matched_chassis.get("vehicle_speed_average", None)
-        set_speed = unp_frame_data.get("Acc_info", {}).get("SetSpeed", 0.0)
-        chassis_time = matched_chassis.get("timestamp_ms", None)  # 处理None，避免报错
-
-        # -------------------- 2.4 存储当前帧的所有计算数据 --------------------
-        frame_data = {
-            "deceleration": deceleration,    # 减速度（-a）
-            "vehicle_speed": vehicle_speed_average,  # 平均车速
-            "slope_acc": slope_acc,  # 坡度加速度
-            "accleration_on_wheel": accleration_on_wheel,  # 轮端加速度
-            "set_speed": set_speed,  # 目标速度SetSpeed
-            "frame_idx": frame_idx,  # 帧索引（便于追溯）
-            "chassis_time": chassis_time  # 底盘时间戳
-        }
-        frame_data_list.append(frame_data)
-
-    # ========== 步骤3：处理曲率半径（r=1/k，k为最大曲率） ==========
-    min_curv_radius = 1000.0
-    if curvature_values:
-        max_k = max(curvature_values)  # 段落内最大曲率k
-        if max_k != 0:  # 确保不除零
-            min_curv_radius = 1 / max_k  # 曲率半径r=1/k（最大k对应最小r）
-    else:
-        print("警告：当前段落无有效非零曲率值，无法计算曲率半径")
-
-    # ========== 步骤4：找到减速度从≤-0.5降到≥-0.1的转折点，筛选后续abs(减速度)<0.1的帧 ==========
-    # 4.1 先过滤出车速有效的帧（车速为None的帧无意义）
-    speed_valid_frames = [fd for fd in frame_data_list if fd["vehicle_speed"] is not None]
-    if not speed_valid_frames:
-        print("警告：当前段落无有效车速帧")
-        return None
-
-    # 4.2 遍历有效帧，寻找转折点：先出现减速度≤-0.5，之后首次出现减速度≥-0.1
-    C_dec_upper = -0.5
-    C_dec_lower = -0.1
-    has_decel_below_minus_05 = False  # 标记是否出现过减速度≤-0.5
-    turning_point_idx = -1            # 转折点索引（减速度降到≥-0.1的首次帧）
-    for idx, fd in enumerate(speed_valid_frames):
-        curr_decel = fd["deceleration"]
-        # 第一步：检测是否出现过减速度≤-0.5（用户说的“减速度从-0.5及更小”）
-        if curr_decel <= C_dec_upper:
-            has_decel_below_minus_05 = True
-        # 第二步：已出现过减速度≤-0.5，且当前减速度≥-0.1 → 标记转折点
-        if has_decel_below_minus_05 and curr_decel >= C_dec_lower:
-            turning_point_idx = idx
-            break  # 取首次出现的转折点，保证是“逐渐降低到-0.1”的起点
-
-    # 4.3 处理无转折点的情况
-    if turning_point_idx == -1:
-        print("警告：当前段落未找到减速度从-0.5及更小降到-0.1的转折点")
-        return None
-
-    # 4.4 筛选转折点之后的帧中，abs(减速度)<0.1的帧（核心候选帧）
-    candidate_frames = [
-        fd for idx, fd in enumerate(speed_valid_frames)
-        if idx > turning_point_idx and abs(fd["deceleration"]) < 0.1
-    ]
-
-    if not candidate_frames:
-        print("警告：转折点后无满足abs(减速度)<0.1的有效车速帧")
-        return None
-
-    # 4.5 找到候选帧中vehicle_speed最小的帧
-    min_speed_frame = min(candidate_frames, key=lambda x: x["vehicle_speed"])
-
-    # ========== 步骤5：组装返回字典 ==========
-    result = {
-        # 最小车速及对应参数
-        "min_vehicle_speed": min_speed_frame["vehicle_speed"],
-        "slope_acc_at_min_speed": min_speed_frame["slope_acc"],
-        "accleration_on_wheel_at_min_speed": min_speed_frame["accleration_on_wheel"],
-        # 最小曲率半径（最大k对应的r）
-        "min_curvature_radius": min_curv_radius,
-        # 最小车速对应帧的SetSpeed和时间
-        "set_speed_at_min_speed": min_speed_frame["set_speed"],
-        "min_speed_time": min_speed_frame["chassis_time"],
-        # 新增：转折点索引（便于调试）
-        "turning_point_frame_idx": turning_point_idx
-    }
-
-    return result
+    minimum["min_curvature_radius"] = 1 / max_curvature if max_curvature > 0 else 1000.0
+    return minimum

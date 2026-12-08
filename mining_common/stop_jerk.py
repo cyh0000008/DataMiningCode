@@ -235,7 +235,8 @@ def classify_actuator_response(times, ref, ref_smoothed, ref_jerk, swings):
 def analyze_event(group: str, folder: Path, stop_ms: float, control: list[ControlSample],
                   chassis: list[ChassisSample], unp: list[UnpSample], *,
                   saved_start_ms: Optional[float] = None,
-                  manual_bad: Optional[bool] = None) -> tuple[Optional[Event], str]:
+                  manual_bad: Optional[bool] = None,
+                  acceleration_prefiltered: bool = False) -> tuple[Optional[Event], str]:
     lookback_ms = DEFAULTS["lookback_s"] * 1000.0
     start_ms = stop_ms - lookback_ms
     if saved_start_ms is not None:
@@ -267,7 +268,7 @@ def analyze_event(group: str, folder: Path, stop_ms: float, control: list[Contro
     ref = np.array([s.acc_ref for s in selected], dtype=float)
     real = np.array([s.acc_real for s in selected], dtype=float)
     ref_s = moving_average(t, ref, DEFAULTS["smooth_window_s"])
-    real_s = moving_average(t, real, DEFAULTS["smooth_window_s"])
+    real_s = real if acceleration_prefiltered else moving_average(t, real, DEFAULTS["smooth_window_s"])
     error = real_s - ref_s
     jerk_ref = fitted_jerk(t, ref_s)
     jerk_real = fitted_jerk(t, real_s)

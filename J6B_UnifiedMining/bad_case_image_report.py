@@ -21,7 +21,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from PIL import Image, ImageDraw, ImageFont
 
 from DataMining import h5_files_are_continuous, load_config
-from metric_utils import JERK_SMOOTHING_WINDOW_S, effective_ttc, jerk_from_acceleration, time_window_moving_average
+from metric_utils import effective_ttc, jerk_from_acceleration, time_window_moving_average
 from metric_display_names import metric_display_name
 from signal_preprocessor import SignalFrame, build_signal_frame, stitch_signal_frames
 
@@ -472,16 +472,16 @@ def draw_case_plot(frame: SignalFrame, case: CaseRow, output_path: Path) -> None
 
     evidence = build_evidence_panel(frame, case, mask)
     measure = case.values.get("screening_measure")
-    if (case.values.get("acceleration_smoothing_window_s")
+    if ((case.values.get("acceleration_filter") or case.values.get("acceleration_smoothing_window_s"))
             and measure in {"smoothed_decel_range", "ttc_at_ego_decel"}):
         event_mask = (t >= case.start_s) & (t <= case.end_s)
         field = "acceleration" if measure == "smoothed_decel_range" else "acceleration_total"
         raw = frame.col(field).astype(float)[event_mask]
-        smoothed = time_window_moving_average(t[event_mask], raw, JERK_SMOOTHING_WINDOW_S)
+        smoothed = raw
         curve = np.full(t.shape, np.nan)
         curve[event_mask] = np.where(np.isfinite(raw), smoothed, np.nan)
         panels.insert(0, PlotPanel("判定用纵向加速度", "m/s2", [
-            PlotLine("区间内加速度（0.3s平滑）", curve[mask], (226, 139, 29)),
+            PlotLine("区间内加速度（自适应低通）", curve[mask], (226, 139, 29)),
         ], thresholds=[("减速触发阈值", -0.5)] if measure == "ttc_at_ego_decel" else []))
     if evidence is not None:
         panels.insert(0, evidence)
@@ -601,13 +601,13 @@ def build_evidence_panel(frame: SignalFrame, case: CaseRow, mask: np.ndarray) ->
         if measure == "max_abs_jerk":
             values = np.abs(values)
         units = "m/s3"
-    elif measure == "max_acc_time" and data.get("acceleration_smoothing_window_s"):
+    elif measure == "max_acc_time" and (data.get("acceleration_filter") or data.get("acceleration_smoothing_window_s")):
         acceleration = frame.col("acceleration_total").astype(float)[window]
         values = np.full(t.shape, np.nan)
-        values[window] = time_window_moving_average(t[window], acceleration, JERK_SMOOTHING_WINDOW_S)
-    elif measure == "max_abs_smoothed_acc" or (measure in {"min_acc", "min_acc_dynamic", "max_acc"} and data.get("acceleration_smoothing_window_s")):
+        values[window] = acceleration
+    elif measure == "max_abs_smoothed_acc" or (measure in {"min_acc", "min_acc_dynamic", "max_acc"} and (data.get("acceleration_filter") or data.get("acceleration_smoothing_window_s"))):
         acceleration = frame.col("acceleration_total").astype(float)[window]
-        smoothed = time_window_moving_average(t[window], acceleration, JERK_SMOOTHING_WINDOW_S)
+        smoothed = acceleration
         values = np.full(t.shape, np.nan)
         if measure == "max_abs_smoothed_acc":
             smoothed = np.abs(smoothed)
@@ -685,21 +685,17 @@ def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray) -> List
     metric = metric_name.lower()
     panels: List[PlotPanel] = []
 
-    acc_lines = signal_lines(
-        frame,
-        mask,
-        [
-            ("纵向加速度", "acceleration", 1.0, (36, 104, 179), False),
-        ],
-    )
-    if frame.has("acceleration"):
-        t = frame.time_s.astype(float)
-        acceleration = frame.col("acceleration").astype(float)
-        smoothed = time_window_moving_average(t, acceleration, JERK_SMOOTHING_WINDOW_S)
-        acc_lines.append(PlotLine("加速度（0.3s平滑）", smoothed[mask], (226, 139, 29)))
-    acc_lines.extend(signal_lines(frame, mask, [
+    t = frame.time_s
+    acceleration = frame.col("acceleration", np.nan).astype(float)
+    acc_lines = signal_lines(frame, mask, [
+        ("原始纵向加速度", "plot_raw_acceleration", 1.0, (129, 141, 155), False),
+        ("纵向加速度", "acceleration", 1.0, (36, 104, 179), False),
         ("MRR_ACCTargetAx", "plot_planned_acceleration", 1.0, (190, 24, 93), False),
-    ]))
+    ])
+    if frame.has("plot_raw_acceleration"):
+        for line in acc_lines:
+            if line.label == "纵向加速度":
+                line.label = "纵向加速度（7→6→4 Hz）"
     if acc_lines:
         panels.append(PlotPanel("纵向加速度", "m/s2", acc_lines))
     vertical_lines = signal_lines(frame, mask, [

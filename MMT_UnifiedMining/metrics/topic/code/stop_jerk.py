@@ -38,7 +38,7 @@ def __run_haoran_data_run__(frames):
     for stop in detect_stop_times(chassis):
         if primary_end is None or stop > primary_end:
             continue
-        event, reason = analyze_event("MMT", Path("."), stop, control, chassis, active)
+        event, reason = analyze_event("MMT", Path("."), stop, control, chassis, active, acceleration_prefiltered=True)
         if event is None:
             details.append(f"[Excluded stop={stop:.3f}ms] {reason}")
             continue

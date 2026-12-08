@@ -74,7 +74,7 @@ def main(argv: List[str]) -> int:
 
     needs_stitched_frames = any(metric_uses_scene(metric) for metric in metrics)
     stitched_field_names = required_fields_for_metrics(metric for metric in metrics if metric_uses_scene(metric))
-    stitched_field_names = (*stitched_field_names, "vertical_acceleration", "road_excitation_trigger", "front_accel")
+    stitched_field_names = (*stitched_field_names, "vertical_acceleration", "front_accel")
     frame_cache: Dict[int, SignalFrame] = {}
     continuous_next_flags = [False] * len(h5_files)
     stitch_max_gap_s = float(config.get("defaults", {}).get("h5_stitch_max_gap_s", 5.0))

@@ -31,7 +31,7 @@ def repeated_jerk_events(times, acceleration, valid, *, interface="Ax", drive=No
             end += 1
         x = t[start:end] - t[start]
         raw = a[start:end]
-        smooth = moving_average(x, raw, .30)
+        smooth = raw
         jerk = fitted_jerk(x, smooth)
         highpass = moving_average(x, raw, .12) - moving_average(x, raw, .80)
         edge_slope = np.gradient(raw, x, edge_order=2) if len(raw) >= 3 else None

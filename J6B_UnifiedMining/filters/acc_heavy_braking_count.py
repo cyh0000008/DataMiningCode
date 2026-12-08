@@ -4,7 +4,7 @@ from typing import List
 
 import numpy as np
 
-from metric_utils import BaseMetric, MetricEvent, MetricResult, JERK_SMOOTHING_WINDOW_S, event_from_segment, jerk_from_acceleration, mask_to_segments, merge_short_gaps, result_from_events, time_window_moving_average
+from metric_utils import BaseMetric, MetricEvent, MetricResult, event_from_segment, jerk_from_acceleration, mask_to_segments, merge_short_gaps, result_from_events
 from signal_preprocessor import SignalFrame
 from heavy_brake_necessity import review_heavy_brake
 
@@ -23,7 +23,7 @@ class AccHeavyBrakingCountMetric(BaseMetric):
 
     def evaluate(self, frame: SignalFrame) -> MetricResult:
         acceleration = frame.col("acceleration").astype(float)
-        accel = time_window_moving_average(frame.time_s, acceleration, JERK_SMOOTHING_WINDOW_S)
+        accel = acceleration
         jerk = jerk_from_acceleration(frame.time_s, acceleration)
         valid = np.logical_and(frame.col("acc_active_flag"), np.logical_not(frame.col("pedal_override_flag")))
 

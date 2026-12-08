@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Callable, Dict, Iterable
 
 import h5py
 
+LONGITUDINAL_ACCELERATION_SIGNAL = "IMU_Yaw_Long_Acc_037_M2.IIMULonAccSec"
+
 if TYPE_CHECKING:
     from can_unp_gate import UnpActiveGate
 
@@ -50,6 +52,7 @@ class FolderSession:
             signal_names=self.preprocess_signals or None,
             file_end_timestamps=file_end_timestamps,
         )
+        self._filtered_acceleration: list[object] | None = None
         self._slice_cache: dict[tuple[str, float, float], tuple[list[float], list[object]]] = {}
         self._sample_cache: dict[tuple[object, ...], list[object]] = {}
         self._slice_cache_size = _env_int("SIGNAL_SLICE_CACHE_SIZE", DEFAULT_SLICE_CACHE_SIZE)
@@ -86,7 +89,7 @@ class FolderSession:
 
         signal = self.store.get_signal(signal_name)
         timestamps = _timestamps(signal)
-        values = _values(signal)
+        values = self._analysis_values(signal_name, timestamps, _values(signal))
         left = bisect_left(timestamps, float(start_timestamp))
         right = bisect_right(timestamps, float(end_timestamp))
         if left == 0 and right == len(timestamps):
@@ -119,13 +122,30 @@ class FolderSession:
         if start_timestamp is None or end_timestamp is None:
             signal = self.store.get_signal(signal_name)
             source_timestamps = _timestamps(signal)
-            source_values = _values(signal)
+            source_values = self._analysis_values(signal_name, source_timestamps, _values(signal))
         else:
             source_timestamps, source_values = self.get_signal_slice(signal_name, start_timestamp, end_timestamp)
 
         sampled = sample_signal(source_timestamps, source_values, target_timestamps, method=method)
         _cache_set(self._sample_cache, cache_key, sampled, self._sample_cache_size)
         return self._gate_acc_values(signal_name, target_timestamps, sampled)
+
+    def _analysis_values(self, name, timestamps, values):
+        if name != LONGITUDINAL_ACCELERATION_SIGNAL:
+            return values
+        if self._filtered_acceleration is None:
+            from mining_common.adaptive_acceleration import filter_longitudinal
+            from road_excitation import load_vertical_samples
+
+            recorded_clock = bool(timestamps and timestamps[0] >= 1_000_000_000)
+            folders = dict.fromkeys(Path(path).parent for path in self.h5_files)
+            vertical = [sample for folder in folders for sample in
+                        load_vertical_samples(folder, recorded_clock=recorded_clock)]
+            self._filtered_acceleration = filter_longitudinal(
+                timestamps, values, [stamp / 1000 for stamp, _ in vertical],
+                [az * 9.81 for _, az in vertical],
+            ).tolist()
+        return self._filtered_acceleration
 
     def _gate_acc_values(self, signal_name: str, timestamps: list[float],
                          values: list[object]) -> list[object]:

@@ -52,7 +52,7 @@ panels = build_panels(frame, name, mask)
 assert len({panel.title for panel in panels}) == len(panels)
 for panel in panels:
     if panel.title == "纵向加速度":
-        assert len(panel.lines) == 2 and panel.unit == "m/s2"
+        assert len(panel.lines) == 1 and panel.unit == "m/s2"
     elif panel.title.startswith("前车 / Cut-in："):
         assert 1 <= len(panel.lines) <= 2
     elif panel.title not in {"车速与设速", "驱动扭矩", "制动扭矩"}:

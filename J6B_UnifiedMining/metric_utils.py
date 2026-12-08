@@ -420,13 +420,13 @@ def time_window_linear_slope(t: np.ndarray, values: np.ndarray, window_s: float)
 
 
 def jerk_from_acceleration(t: np.ndarray, acceleration: np.ndarray) -> np.ndarray:
-    smoothed_acceleration = time_window_moving_average(t, acceleration, JERK_SMOOTHING_WINDOW_S)
+    smoothed_acceleration = acceleration
     return time_window_linear_slope(t, smoothed_acceleration, JERK_REGRESSION_WINDOW_S)
 
 
 def jerkiness_events(frame: SignalFrame, valid: np.ndarray, accel: np.ndarray) -> List[MetricEvent]:
     t = frame.time_s
-    smoothed = time_window_moving_average(t, accel, JERK_SMOOTHING_WINDOW_S)
+    smoothed = accel
     jerk = jerk_from_acceleration(t, accel)
     signed = np.where(jerk > 0.8, 1, np.where(jerk < -0.8, -1, 0))
     candidate = np.logical_and(valid, signed != 0)
@@ -533,20 +533,6 @@ def find_scene_segments(
             ),
         )
     )
-
-
-def road_excitation_clear_segments(frame: SignalFrame, segments: List[Segment]) -> List[Segment]:
-    """Exclude a scene if it overlaps a vertical-acceleration trigger ±2.5 s."""
-    if "road_excitation_trigger" not in getattr(frame, "fields", {}):
-        return segments
-    times = frame.time_s
-    triggers = times[frame.col("road_excitation_trigger") == 1]
-    clean = []
-    for segment in segments:
-        first = np.searchsorted(triggers, times[segment.start] - 2.5)
-        if first == len(triggers) or triggers[first] > times[segment.end] + 2.5:
-            clean.append(segment)
-    return clean
 
 
 def _find_scene_segments_uncached(
@@ -921,11 +907,9 @@ def measure_segment(frame: SignalFrame, seg: Segment, measure: str, *, smooth_ac
 
     def acceleration_window() -> np.ndarray:
         values = acceleration_values()[seg.start : seg.end + 1]
-        if not smooth_acceleration:
-            return values
-        extra["acceleration_smoothing_window_s"] = JERK_SMOOTHING_WINDOW_S
-        smoothed = time_window_moving_average(t, values, JERK_SMOOTHING_WINDOW_S)
-        return np.where(np.isfinite(values), smoothed, np.nan)
+        if smooth_acceleration:
+            extra["acceleration_filter"] = "adaptive_butterworth_7_6_4_hz"
+        return values
 
     def jerk_values() -> np.ndarray:
         return frame_cached(
@@ -960,9 +944,7 @@ def measure_segment(frame: SignalFrame, seg: Segment, measure: str, *, smooth_ac
     if measure in ("max_abs_acc", "max_abs_smoothed_acc"):
         values = acceleration_window()
         if measure == "max_abs_smoothed_acc":
-            smoothed = time_window_moving_average(t, values, JERK_SMOOTHING_WINDOW_S)
-            values = np.where(np.isfinite(values), smoothed, np.nan)
-            extra["acceleration_smoothing_window_s"] = JERK_SMOOTHING_WINDOW_S
+            extra["acceleration_filter"] = "adaptive_butterworth_7_6_4_hz"
         if values.size == 0 or np.all(np.isnan(values)):
             return None, None, extra
         idx = int(np.nanargmax(np.abs(values)))

@@ -10,7 +10,7 @@ JERK_SMOOTHING_WINDOW_S = 0.3
 JERK_REGRESSION_WINDOW_S = 0.3
 JERK_PARAMETERS = {
     "jerk_method": "centered_window_linear_regression",
-    "acceleration_smoothing_window_s": JERK_SMOOTHING_WINDOW_S,
+    "acceleration_filter": "adaptive_butterworth_7_6_4_hz",
     "jerk_regression_window_s": JERK_REGRESSION_WINDOW_S,
 }
 
@@ -93,7 +93,7 @@ def time_window_linear_slope(t: np.ndarray, values: np.ndarray, window_s: float)
 
 
 def jerk_from_acceleration(t: np.ndarray, acceleration: np.ndarray) -> np.ndarray:
-    smoothed_acceleration = time_window_moving_average(t, acceleration, JERK_SMOOTHING_WINDOW_S)
+    smoothed_acceleration = acceleration
     return time_window_linear_slope(t, smoothed_acceleration, JERK_REGRESSION_WINDOW_S)
 
 
@@ -106,14 +106,14 @@ def sustained_jerk(
     if any(window != 5 for window in legacy_sample_windows):
         raise ValueError(
             "Sample-count smoothing overrides are no longer supported; "
-            "MMT jerk uses fixed 0.3 s acceleration and regression windows"
+            "MMT jerk uses a fixed 0.3 s regression window"
         )
     t = np.asarray(timestamps, dtype=float)
     values = np.asarray(acceleration, dtype=float)
     jerk = jerk_from_acceleration(t, values)
     if t.size and not np.any(np.isfinite(jerk)):
         warnings.warn("Insufficient temporal support for MMT jerk; no valid fits", UserWarning, stacklevel=2)
-    smoothed = time_window_moving_average(t, values, JERK_SMOOTHING_WINDOW_S)
+    smoothed = values
     return smoothed.tolist(), jerk.tolist()
 
 

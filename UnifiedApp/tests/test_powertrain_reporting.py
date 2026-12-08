@@ -14,6 +14,7 @@ from openpyxl import Workbook, load_workbook
 from PySide6.QtWidgets import QApplication
 
 from CompareKPI_United.mpi_cpi_compare import (
+    POWERTRAIN_METRIC_STANDARD_OVERRIDES,
     apply_metric_standards,
     convert_comparison_report_to_latest,
     find_comparison_date_groups,
@@ -224,7 +225,10 @@ assert bad == (0 if powertrain == "ICE" else 1), (powertrain, bad)
                     if selected:
                         self.assertEqual(
                             report.cell(row + 2, 4).value,
-                            selected[0].split("：", 1)[1].lstrip(),
+                            POWERTRAIN_METRIC_STANDARD_OVERRIDES[powertrain][profile].get(
+                                str(template["Sheet1"].cell(row, 2).value).strip(),
+                                selected[0].split("：", 1)[1].lstrip(),
+                            ),
                         )
                         checked += 1
                         if "1.5~2.5" in selected[0]:

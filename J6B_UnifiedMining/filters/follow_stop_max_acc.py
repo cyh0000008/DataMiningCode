@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import List
 
 from metric_utils import BaseMetric, MetricEvent, MetricResult, event_from_segment, find_scene_segments, measure_segment, result_from_events, severity_outside, within_bounds
-from metric_utils import road_excitation_clear_segments, time_window_moving_average, JERK_SMOOTHING_WINDOW_S
 from mining_common.follow_stop_shadow import compare_follow_stop, format_comparison
 from signal_preprocessor import SignalFrame
 
@@ -21,7 +20,6 @@ class FollowStopMaxAccMetric(BaseMetric):
 
     def evaluate(self, frame: SignalFrame) -> MetricResult:
         segments = find_scene_segments(frame, self.scene)
-        segments = road_excitation_clear_segments(frame, segments)
         events: List[MetricEvent] = []
         measured = 0
         comparisons = []
@@ -41,7 +39,7 @@ class FollowStopMaxAccMetric(BaseMetric):
                 upper = extra.get("upper_bound")
             window = slice(seg.start, seg.end + 1)
             times = frame.time_s[window]
-            smoothed = time_window_moving_average(times, frame.col("acceleration_total")[window], JERK_SMOOTHING_WINDOW_S)
+            smoothed = frame.col("acceleration_total")[window]
             shadow = compare_follow_stop(zip(times, frame.col("ego_speed_mps")[window],
                 frame.col("front_velocity_abs", float("nan"))[window], frame.col("front_range", float("nan"))[window],
                 frame.col("front_accel", float("nan"))[window], frame.col("front_target_id", float("nan"))[window],

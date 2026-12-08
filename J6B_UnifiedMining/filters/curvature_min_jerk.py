@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import List
 
 from metric_utils import BaseMetric, MetricEvent, MetricResult, event_from_segment, find_scene_segments, measure_segment, result_from_events, severity_outside, within_bounds
-from metric_utils import road_excitation_clear_segments
 from signal_preprocessor import SignalFrame
 
 
@@ -26,7 +25,6 @@ class CurvatureMinJerkMetric(BaseMetric):
 
     def evaluate(self, frame: SignalFrame) -> MetricResult:
         segments = find_scene_segments(frame, self.scene)
-        segments = road_excitation_clear_segments(frame, segments)
         events: List[MetricEvent] = []
         measured = 0
         for seg in segments:

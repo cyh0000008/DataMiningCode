@@ -8,6 +8,12 @@ import h5py
 import numpy as np
 
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from mining_common.adaptive_acceleration import filter_longitudinal
+
+
 GRAVITY_MPS2 = 9.80665
 VALUE_VALIDITY_FIELDS = {
     "acceleration": "acceleration_valid",
@@ -339,31 +345,24 @@ def build_signal_frame(h5_path: Union[str, Path], config: Mapping[str, Any], *, 
                 cache_key=id(series.timestamps),
             )
 
-        # The PB CAN signal is already decoded in m/s².
-        channels = ("ch3", "ch4", "ch2", "ch1")
-        for channel in channels:
+        z_times, z_values = (), ()
+        for channel in ("ch3", "ch4", "ch2", "ch1"):
             prefix = f"{channel}/CAN_PB/SGM_C1UL_PB_CAN_0227/0x036_IMU_YawLatAcc_0x036/signals/"
             vertical = reader.get(prefix + "IIMUVertAccPrim")
             validity = reader.get(prefix + "IIMUVertAccPrimV")
-            if vertical is None or validity is None:
+            if vertical is None:
                 continue
-            valid = sample_nearest(validity.timestamps, validity.values, vertical.timestamps) == 0
-            values = np.where(valid, vertical.values.astype(float), np.nan)
-            aligned = sample_nearest(vertical.timestamps, values, axis)
-            aligned[(axis < vertical.timestamps[0]) | (axis > vertical.timestamps[-1])] = np.nan
+            values = vertical.values.astype(float)
+            if validity is not None:
+                valid = sample_nearest(validity.timestamps, validity.values, vertical.timestamps) == 0
+                values = np.where(valid, values, np.nan)
+            if not np.isfinite(values).any():
+                continue
+            z_times, z_values = vertical.timestamps, values
+            aligned = sample_nearest(z_times, z_values, axis)
+            aligned[(axis < z_times[0]) | (axis > z_times[-1])] = np.nan
             fields["vertical_acceleration"] = aligned
             resolved_paths["vertical_acceleration"] = vertical.path
-            # Store the source trigger times on the longitudinal axis, then
-            # expand them after stitching in the metric layer.
-            triggers = vertical.timestamps[np.isfinite(values) & ((values < 8.31) | (values > 11.31))]
-            trigger_field = np.zeros(axis.size, dtype=bool)
-            if axis.size:
-                indices = np.searchsorted(axis, triggers)
-                right = np.clip(indices, 0, axis.size - 1)
-                left = np.maximum(right - 1, 0)
-                nearest = np.where(abs(axis[left] - triggers) < abs(axis[right] - triggers), left, right)
-                trigger_field[nearest[abs(axis[nearest] - triggers) <= 0.15]] = True
-            fields["road_excitation_trigger"] = trigger_field
             break
 
         if for_bad_case:
@@ -373,6 +372,10 @@ def build_signal_frame(h5_path: Union[str, Path], config: Mapping[str, Any], *, 
 
     defaults = dict(config.get("defaults", {}))
     _apply_validity_checks(fields)
+    if "acceleration" in fields:
+        if for_bad_case:
+            fields["plot_raw_acceleration"] = fields["acceleration"].copy()
+        fields["acceleration"] = filter_longitudinal(axis, fields["acceleration"], z_times, z_values)
     _add_derived_fields(fields, defaults)
     distance_km, distance_status = _calculate_distance_km(fields, defaults)
     return SignalFrame(

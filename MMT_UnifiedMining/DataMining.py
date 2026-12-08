@@ -1789,8 +1789,6 @@ def run_topic_metric_with_shared_scenes(
     frames: list[dict[str, Any]],
     scene_cache: dict[tuple[str, int], tuple[list[dict[str, Any]], Any]],
 ) -> Any:
-    from road_excitation import refresh_road_excitation
-    refresh_road_excitation(frames)
     extractor = getattr(metric.module, "_find_risk_segments", None)
     fingerprint = topic_scene_fingerprint(metric.module)
     if not callable(extractor) or fingerprint is None:

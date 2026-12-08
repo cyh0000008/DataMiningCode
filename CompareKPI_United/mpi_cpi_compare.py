@@ -182,7 +182,7 @@ PROFILE_SIGNAL_MAP_OVERRIDES: dict[str, dict[str, tuple[str, str, str]]] = {
 
 METRIC_STANDARDS: dict[str, str] = {
     "制动跳变导致的实车加速度抖动": "ACC active且无override；AutoBrake 2→1→2，中间态≤0.10s，随后1s加速度极差>2.0m/s²",
-    "刹停顿挫": "刹停前最多8s；实际加速度0.3s平滑及0.3s拟合jerk；稳定换向各≥3点且|jerk|>0.8；候选>0.5~4s；1s内峰谷差≥0.75m/s²；转折两侧0.45s内各变化≥0.30m/s²",
+    "刹停顿挫": "刹停前最多8s；实际加速度经Z轴自适应双向低通（7→6→4Hz）及0.3s拟合jerk；稳定换向各≥3点且|jerk|>0.8；候选>0.5~4s；1s内峰谷差≥0.75m/s²；转折两侧0.45s内各变化≥0.30m/s²",
     "起步最大加速度": "1.0~3.0m/s2",
     "起步最大jerk": "<=3.5m/s3",
     "初段建立时间": "达到3.33m/s所需时间：1.0~3.5s",
@@ -224,7 +224,7 @@ J6B_METRIC_STANDARDS: dict[str, str] = {
     "弯道限速最大减速度": ">=-2.5m/s2",
     "弯道限速减速舒适性": ">=-2.5m/s3",
     "坡道稳速抖动": "速度波动<=1m/s",
-    "坡道控速稳定性": "0.3s滑动平均后|加速度|<=1.0m/s2",
+    "坡道控速稳定性": "Z轴自适应低通后|加速度|<=1.0m/s2",
     "坡道控速舒适性": "|jerk|<=1.5m/s3",
     "跟车刹停舒适性": ">=-2.5m/s3",
     "跟车刹停风险": "TTC>=1.5s",
@@ -260,7 +260,7 @@ for _powertrain in POWERTRAIN_TYPES:
             "Override后重制动": (
                 "释放后200ms内扭矩突变和重制动开始；制动速率≥2500Nm/s且增≥120Nm或驱动速率≤-1500Nm/s且降≥80Nm；"
                 + ("平滑加速度<-2m/s2且jerk<-3m/s3同时持续≥0.20s" if _is_j6b else
-                   "原始加速度<-2m/s2持续≥0.20s，段内平滑jerk<-3m/s3")
+                   "自适应低通后加速度<-2m/s2持续≥0.20s，段内平滑jerk<-3m/s3")
                 + "；突变后最多1s"
             ),
             "起步加速建立时间": f"<={_build_upper:g}s",
@@ -269,7 +269,7 @@ for _powertrain in POWERTRAIN_TYPES:
                 f"车速半极差<={_fluct_upper:g}m/s" if _is_j6b
                 else f"仪表车速极差<={_fluct_upper:g}km/h"
             ),
-            "坡道控速稳定性": ("0.3s滑动平均后" if _is_j6b else "") + f"|加速度|<={PROFILE_SCREENING['slope_no_frnt_acc'][_profile]:g}m/s2",
+            "坡道控速稳定性": "Z轴自适应低通后" + f"|加速度|<={PROFILE_SCREENING['slope_no_frnt_acc'][_profile]:g}m/s2",
             "坡道控速舒适性": f"|jerk|<={PROFILE_SCREENING['slope_no_frnt_jerk'][_profile]:g}m/s3",
             "跟车刹停距离": _distance_range,
             "弯道安全速度": (
@@ -281,7 +281,7 @@ for _powertrain in POWERTRAIN_TYPES:
         if not _is_j6b:
             _standards["绿灯起步舒适性"] = "最大jerk<=2.5m/s3"
         waveform = (
-            "实际加速度0.3s平滑、0.3s拟合jerk；连续≥2个完整往返周期，"
+            "实际加速度经Z轴自适应双向低通（7→6→4Hz）、0.3s拟合jerk；连续≥2个完整往返周期，"
             "每个方向各≥3点越过±0.8；候选>0.5s且≤4s；每周期1s内峰谷差≥0.75m/s²；"
             "转折两侧0.45s内各变化≥0.30m/s²；"
             f"正jerk≥{JERK_INTENSITY['min_positive_jerk_peak']:g}、负jerk≤{JERK_INTENSITY['max_negative_jerk_peak']:g}、"
@@ -2017,7 +2017,7 @@ def build_report(
     wb.properties.keywords = f"动力形式,{powertrain_type}"
     ws["D5"].comment = Comment(
         text=(
-            f"本报告选择的动力形式：{powertrain_type}。筛选标准列按该动力形式展示；"
+            f"本报告选择的动力形式：{powertrain_type}。筛选标准列按该动力形式展示。当前挖掘的纵向加速度使用 Z 轴自适应双向低通（7→6→4 Hz）。"
             "模板按动力形式分列时使用所选类型的标准，不同动力形式的阈值可能不同。"
         ),
         author="MPI/CPI 对比工具",

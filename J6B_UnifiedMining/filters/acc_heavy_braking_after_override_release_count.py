@@ -4,7 +4,7 @@ from typing import List
 
 import numpy as np
 
-from metric_utils import BaseMetric, MetricEvent, MetricResult, Segment, JERK_SMOOTHING_WINDOW_S, event_from_segment, jerk_from_acceleration, mask_to_segments, merge_short_gaps, result_from_events, time_window_moving_average
+from metric_utils import BaseMetric, MetricEvent, MetricResult, Segment, event_from_segment, jerk_from_acceleration, mask_to_segments, merge_short_gaps, result_from_events
 from override_braking_torque import find_torque_braking_events
 from signal_preprocessor import SignalFrame
 from heavy_brake_necessity import review_heavy_brake
@@ -38,7 +38,7 @@ class AccHeavyBrakingAfterOverrideReleaseCountMetric(BaseMetric):
         def detect_braking(release: int, onset: int, end: int) -> dict | None:
             left = max(0, int(np.searchsorted(t, t[release] - 0.6)) - 1)
             local_t = t[left:end + 1]
-            local_accel = time_window_moving_average(local_t, acceleration[left:end + 1], JERK_SMOOTHING_WINDOW_S)
+            local_accel = acceleration[left:end + 1]
             local_jerk = jerk_from_acceleration(local_t, acceleration[left:end + 1])
             mask = (local_accel < self.heavy_brake_accel_threshold) & (local_jerk < self.heavy_brake_jerk_threshold)
             local_release = release - left

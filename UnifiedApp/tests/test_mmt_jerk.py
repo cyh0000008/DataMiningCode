@@ -130,7 +130,7 @@ for name, function in (
         np.testing.assert_allclose(calculate.call_args.args[0], t)
         np.testing.assert_allclose(calculate.call_args.args[1], a)
     assert result["parameters"]["jerk_regression_window_s"] == 0.3
-    assert result["parameters"]["acceleration_smoothing_window_s"] == 0.3
+    assert result["parameters"]["acceleration_filter"] == "adaptive_butterworth_7_6_4_hz"
 
 # Read actual CAN-format H5 through FolderSession, not only a stubbed session.
 import h5py
