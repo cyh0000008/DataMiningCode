@@ -804,6 +804,16 @@ def curvature_segments(frame: SignalFrame) -> List[Segment]:
             distant_front_clear_mask(frame),
         ]
     )
+    lateral_state = frame.col("lateral_lcc_state", np.nan)
+    # Each run of 5 qualifies only if its immediately preceding state was 4.
+    is_five = lateral_state == 5
+    previous_is_five = np.r_[False, is_five[:-1]]
+    previous_is_four = np.r_[False, lateral_state[:-1] == 4]
+    run_starts = is_five & ~previous_is_five
+    if run_starts.any():
+        index = np.arange(is_five.size)
+        last_start = np.maximum.accumulate(np.where(run_starts, index, 0))
+        mask &= ~(is_five & (run_starts & previous_is_four)[last_start])
     segments = []
     for seg in mask_to_segments(frame.time_s, mask):
         if seg.duration(frame.time_s) < min_duration_s:

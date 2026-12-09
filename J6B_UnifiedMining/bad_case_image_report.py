@@ -822,6 +822,13 @@ def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray) -> List
                 "道路：" + line.label, "deg" if line.label == "坡度" else "1/m", [line],
             ))
 
+    if metric.startswith("curvature_"):
+        lcc_lines = signal_lines(frame, mask, [
+            ("Debug_uint_Reserved_11", "lateral_lcc_state", 1.0, (14, 116, 144), False),
+        ])
+        if lcc_lines:
+            panels.append(PlotPanel("状态：横向 LCC", "", lcc_lines))
+
     state_lines = signal_lines(
         frame,
         mask,

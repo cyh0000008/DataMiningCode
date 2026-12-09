@@ -1631,6 +1631,16 @@ def apply_metric_standards(
                 "在有效判定区间内，对加速度做0.3秒居中滑动平均。峰值和对应时刻取自同一条平滑曲线。",
                 "DataMining",
             )
+        if report_profile == "J6B" and metric_name in {
+            "弯道安全速度", "弯道限速最大减速度", "弯道限速减速舒适性",
+        }:
+            cell = ws.cell(row, 4)
+            details = cell.comment.text + "\n" if cell.comment else ""
+            cell.comment = Comment(
+                details + "Debug_uint_Reserved_11 从 4 跳到 5 后，持续为 5 的区间按横向 Override 截断。"
+                "截断后剩余弯道片段各自满足至少 3 秒才纳入统计。",
+                "DataMining",
+            )
 
 
 def write_mapping_sheet(wb, rows: list[list[Any]]) -> None:

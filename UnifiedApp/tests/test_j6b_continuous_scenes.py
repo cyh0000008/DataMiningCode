@@ -73,6 +73,15 @@ sustained = deepcopy(frame)
 sustained.fields["ego_speed_mps"][70:95] = 14
 assert [(s.start, s.end) for s in slope_no_front_segments(sustained)] == [(10, 69)]
 
+# A leading 5 and a later 2 -> 5 are not confirmed Override transitions.
+lateral = deepcopy(frame)
+lateral.fields["lateral_lcc_state"] = np.full(t.size, 4.)
+lateral.fields["lateral_lcc_state"][:10] = 5
+lateral.fields["lateral_lcc_state"][50:70] = 5
+lateral.fields["lateral_lcc_state"][89] = 2
+lateral.fields["lateral_lcc_state"][90:97] = 5
+assert [(s.start, s.end) for s in curvature_segments(lateral)] == [(0, 49), (70, 140)]
+
 # Curvature uses a three-second timestamp span; shape still needs five high-curvature samples.
 for value in (20.01, 30., np.inf):
     changed = deepcopy(frame)

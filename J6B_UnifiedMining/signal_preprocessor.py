@@ -345,6 +345,19 @@ def build_signal_frame(h5_path: Union[str, Path], config: Mapping[str, Any], *, 
                 cache_key=id(series.timestamps),
             )
 
+        lateral_state = reader.get_any([
+            f"{channel}/Eth_Debug_CAN5/PATAC_Rcore_Debug_Msg_{version}/"
+            "0x3D9_MPC_DebugMsg_Reserved_10/signals/Debug_uint_Reserved_11"
+            for channel in ("ch4", "ch5") for version in ("0p4p1", "0p8")
+        ])
+        fields["lateral_lcc_state"] = np.full(axis.size, np.nan)
+        if lateral_state is not None and lateral_state.timestamps.size:
+            # Hold the last state to avoid starting Override before the actual edge.
+            indices = np.searchsorted(lateral_state.timestamps, axis, side="right") - 1
+            covered = (indices >= 0) & (axis <= lateral_state.timestamps[-1])
+            fields["lateral_lcc_state"][covered] = lateral_state.values[indices[covered]]
+            resolved_paths["lateral_lcc_state"] = lateral_state.path
+
         z_times, z_values = (), ()
         for channel in ("ch3", "ch4", "ch2", "ch1"):
             prefix = f"{channel}/CAN_PB/SGM_C1UL_PB_CAN_0227/0x036_IMU_YawLatAcc_0x036/signals/"
