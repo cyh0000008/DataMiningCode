@@ -135,17 +135,20 @@ class FolderSession:
             return values
         if self._filtered_acceleration is None:
             from mining_common.adaptive_acceleration import filter_longitudinal
-            from road_excitation import load_vertical_samples
-
-            recorded_clock = bool(timestamps and timestamps[0] >= 1_000_000_000)
-            folders = dict.fromkeys(Path(path).parent for path in self.h5_files)
-            vertical = [sample for folder in folders for sample in
-                        load_vertical_samples(folder, recorded_clock=recorded_clock)]
+            vertical = self.vertical_samples(timestamps[0] if timestamps else 0)
             self._filtered_acceleration = filter_longitudinal(
                 timestamps, values, [stamp / 1000 for stamp, _ in vertical],
                 [az * 9.81 for _, az in vertical],
             ).tolist()
         return self._filtered_acceleration
+
+    def vertical_samples(self, first_timestamp):
+        from road_excitation import load_vertical_samples
+
+        recorded_clock = first_timestamp >= 1_000_000_000
+        folders = dict.fromkeys(Path(path).parent for path in self.h5_files)
+        return [sample for folder in folders for sample in
+                load_vertical_samples(folder, recorded_clock=recorded_clock)]
 
     def _gate_acc_values(self, signal_name: str, timestamps: list[float],
                          values: list[object]) -> list[object]:

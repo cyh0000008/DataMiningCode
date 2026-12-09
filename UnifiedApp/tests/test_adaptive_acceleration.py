@@ -5,8 +5,8 @@ from mining_common.adaptive_acceleration import cutoff_frequency, filter_longitu
 
 def test_adaptive_cutoff_calibration():
     np.testing.assert_allclose(
-        cutoff_frequency([0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2]),
-        [7, 6.5, 6, 5.875, 5.5, 4.875, 4, 4],
+        cutoff_frequency([0, 0.25, 0.5, 0.65, 0.8, 0.975, 1.15, 1.325, 1.5, 2]),
+        [8, 7.5, 7, 6.5, 6, 5.875, 5.5, 4.875, 4, 4],
     )
 
 

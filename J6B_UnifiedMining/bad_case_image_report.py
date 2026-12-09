@@ -21,6 +21,9 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from PIL import Image, ImageDraw, ImageFont
 
 from DataMining import h5_files_are_continuous, load_config
+from mining_common.adaptive_acceleration import (
+    MID_EXCITATION_MPS2, SATURATION_MPS2, STRONG_FILTER_START_MPS2, VERTICAL_REFERENCE_MPS2,
+)
 from metric_utils import effective_ttc, jerk_from_acceleration, time_window_moving_average
 from metric_display_names import metric_display_name
 from signal_preprocessor import SignalFrame, build_signal_frame, stitch_signal_frames
@@ -695,7 +698,7 @@ def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray) -> List
     if frame.has("plot_raw_acceleration"):
         for line in acc_lines:
             if line.label == "纵向加速度":
-                line.label = "纵向加速度（7→6→4 Hz）"
+                line.label = "纵向加速度（8→7→6→4 Hz）"
     if acc_lines:
         panels.append(PlotPanel("纵向加速度", "m/s2", acc_lines))
     vertical_lines = signal_lines(frame, mask, [
@@ -704,10 +707,16 @@ def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray) -> List
         ("IIMUVertAccPrim（原始）", "plot_vertical_acceleration", 1.0, (14, 116, 144), False),
     ])
     if vertical_lines:
-        panels.append(PlotPanel(
-            "垂向加速度（路面激励）", "m/s2", vertical_lines,
-            thresholds=[("排除下限", 8.31), ("排除上限", 11.31)],
-        ))
+        panels.append(PlotPanel("垂向加速度", "m/s2", vertical_lines))
+    if frame.has("vertical_acceleration"):
+        deviation = np.abs(frame.col("vertical_acceleration", np.nan)[mask] - VERTICAL_REFERENCE_MPS2)
+        if np.isfinite(deviation).any():
+            panels.append(PlotPanel(
+                "Z轴激励", "m/s2",
+                [PlotLine("|Z − 9.81|", deviation, (14, 116, 144))],
+                thresholds=[("7 Hz", MID_EXCITATION_MPS2), ("6 Hz", STRONG_FILTER_START_MPS2),
+                            ("4 Hz", SATURATION_MPS2)],
+            ))
     if frame.has("acceleration"):
         jerk = jerk_from_acceleration(t, acceleration)
         panels.append(PlotPanel(

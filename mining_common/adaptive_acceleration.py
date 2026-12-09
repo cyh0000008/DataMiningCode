@@ -1,9 +1,12 @@
 """Offline zero-phase longitudinal filtering with vertical-excitation weighting."""
 import numpy as np
 
-BASE_HZ = 7.0
+BASE_HZ = 8.0
+MID_HZ = 7.0
+STRONG_FILTER_START_HZ = 6.0
 MIN_HZ = 4.0
-TRANSITION_MPS2 = 0.5
+MID_EXCITATION_MPS2 = 0.5
+STRONG_FILTER_START_MPS2 = 0.8
 SATURATION_MPS2 = 1.5
 EXCITATION_HALF_WINDOW_S = 0.25
 VERTICAL_REFERENCE_MPS2 = 9.81
@@ -11,10 +14,14 @@ VERTICAL_REFERENCE_MPS2 = 9.81
 
 def cutoff_frequency(deviation):
     deviation = np.clip(deviation, 0, SATURATION_MPS2)
-    transition = (deviation - TRANSITION_MPS2) / (SATURATION_MPS2 - TRANSITION_MPS2)
-    return np.where(deviation <= TRANSITION_MPS2,
-                    BASE_HZ - deviation / TRANSITION_MPS2,
-                    BASE_HZ - 1 - (BASE_HZ - 1 - MIN_HZ) * transition**2)
+    linear = np.interp(
+        deviation,
+        (0.0, MID_EXCITATION_MPS2, STRONG_FILTER_START_MPS2),
+        (BASE_HZ, MID_HZ, STRONG_FILTER_START_HZ),
+    )
+    strong_excitation = np.maximum(deviation - STRONG_FILTER_START_MPS2, 0.0)
+    fraction = strong_excitation / (SATURATION_MPS2 - STRONG_FILTER_START_MPS2)
+    return linear - (STRONG_FILTER_START_HZ - MIN_HZ) * fraction**2
 
 
 def _forward_backward(values, dt, frequency):

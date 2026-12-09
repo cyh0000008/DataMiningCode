@@ -10,7 +10,7 @@ JERK_SMOOTHING_WINDOW_S = 0.3
 JERK_REGRESSION_WINDOW_S = 0.3
 JERK_PARAMETERS = {
     "jerk_method": "centered_window_linear_regression",
-    "acceleration_filter": "adaptive_butterworth_7_6_4_hz",
+    "acceleration_filter": "adaptive_butterworth_8_7_6_4_hz",
     "jerk_regression_window_s": JERK_REGRESSION_WINDOW_S,
 }
 

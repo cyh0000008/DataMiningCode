@@ -182,7 +182,7 @@ PROFILE_SIGNAL_MAP_OVERRIDES: dict[str, dict[str, tuple[str, str, str]]] = {
 
 METRIC_STANDARDS: dict[str, str] = {
     "制动跳变导致的实车加速度抖动": "ACC active且无override；AutoBrake 2→1→2，中间态≤0.10s，随后1s加速度极差>2.0m/s²",
-    "刹停顿挫": "刹停前最多8s；实际加速度经Z轴自适应双向低通（7→6→4Hz）及0.3s拟合jerk；稳定换向各≥3点且|jerk|>0.8；候选>0.5~4s；1s内峰谷差≥0.75m/s²；转折两侧0.45s内各变化≥0.30m/s²",
+    "刹停顿挫": "刹停前最多8s；实际加速度经Z轴自适应双向低通（8→7→6→4Hz）及0.3s拟合jerk；稳定换向各≥3点且|jerk|>0.8；候选>0.5~4s；1s内峰谷差≥0.75m/s²；转折两侧0.45s内各变化≥0.30m/s²",
     "起步最大加速度": "1.0~3.0m/s2",
     "起步最大jerk": "<=3.5m/s3",
     "初段建立时间": "达到3.33m/s所需时间：1.0~3.5s",
@@ -281,7 +281,7 @@ for _powertrain in POWERTRAIN_TYPES:
         if not _is_j6b:
             _standards["绿灯起步舒适性"] = "最大jerk<=2.5m/s3"
         waveform = (
-            "实际加速度经Z轴自适应双向低通（7→6→4Hz）、0.3s拟合jerk；连续≥2个完整往返周期，"
+            "实际加速度经Z轴自适应双向低通（8→7→6→4Hz）、0.3s拟合jerk；连续≥2个完整往返周期，"
             "每个方向各≥3点越过±0.8；候选>0.5s且≤4s；每周期1s内峰谷差≥0.75m/s²；"
             "转折两侧0.45s内各变化≥0.30m/s²；"
             f"正jerk≥{JERK_INTENSITY['min_positive_jerk_peak']:g}、负jerk≤{JERK_INTENSITY['max_negative_jerk_peak']:g}、"
@@ -2017,7 +2017,7 @@ def build_report(
     wb.properties.keywords = f"动力形式,{powertrain_type}"
     ws["D5"].comment = Comment(
         text=(
-            f"本报告选择的动力形式：{powertrain_type}。筛选标准列按该动力形式展示。当前挖掘的纵向加速度使用 Z 轴自适应双向低通（7→6→4 Hz）。"
+            f"本报告选择的动力形式：{powertrain_type}。筛选标准列按该动力形式展示。当前挖掘的纵向加速度使用 Z 轴自适应双向低通（8→7→6→4 Hz）。"
             "模板按动力形式分列时使用所选类型的标准，不同动力形式的阈值可能不同。"
         ),
         author="MPI/CPI 对比工具",

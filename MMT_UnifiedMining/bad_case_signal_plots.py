@@ -10,6 +10,9 @@ from typing import Any, Callable
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+from mining_common.adaptive_acceleration import (
+    MID_EXCITATION_MPS2, SATURATION_MPS2, STRONG_FILTER_START_MPS2, VERTICAL_REFERENCE_MPS2,
+)
 
 from jerk_utils import jerk_from_acceleration
 
@@ -20,6 +23,7 @@ class PlotSeries:
     unit: str
     time_s: np.ndarray
     values: np.ndarray
+    group: str = ""
 
 
 CAN_SIGNALS = {
@@ -45,6 +49,25 @@ def numeric(value: Any) -> float:
         return float(value)
     except (TypeError, ValueError):
         return float("nan")
+
+
+def vertical_series(samples, origin):
+    by_timestamp = dict(samples)
+    if not by_timestamp:
+        return []
+    timestamps = sorted(by_timestamp)
+    axis = np.asarray(timestamps, dtype=float) / 1000 - origin
+    z = np.asarray([by_timestamp[t] for t in timestamps]) * VERTICAL_REFERENCE_MPS2
+    excitation = np.abs(z - VERTICAL_REFERENCE_MPS2)
+    group = "Z-axis excitation"
+    return [
+        PlotSeries("Z-axis excitation |az * 9.81 - 9.81|", "m/s2", axis, excitation, group),
+        PlotSeries("7 Hz", "m/s2", axis, np.full_like(axis, MID_EXCITATION_MPS2), group),
+        PlotSeries("6 Hz", "m/s2", axis, np.full_like(axis, STRONG_FILTER_START_MPS2), group),
+        PlotSeries("4 Hz", "m/s2", axis, np.full_like(axis, SATURATION_MPS2), group),
+        PlotSeries("/mla/egopose.acceleration.acceleration_local.az * 9.81", "m/s2", axis, z,
+                   "Vertical acceleration"),
+    ]
 
 
 def can_series(session: Any, required_signals: list[str], origin: float,
@@ -77,10 +100,11 @@ def can_series(session: Any, required_signals: list[str], origin: float,
             filtered_t, filtered = session.get_signal_slice(name, t[0], t[-1])
             filtered_t = np.asarray(filtered_t, dtype=float)
             filtered = np.asarray(filtered, dtype=float)
-            series.append(PlotSeries("Acceleration (adaptive 7-6-4 Hz)", "m/s2",
+            series.append(PlotSeries("Acceleration (adaptive 8-7-6-4 Hz)", "m/s2",
                                      filtered_t - origin, filtered))
             series.append(PlotSeries("Sustained jerk (0.3s)", "m/s3", filtered_t - origin,
                                      jerk_from_acceleration(filtered_t, filtered)))
+            series[0:0] = vertical_series(session.vertical_samples(t[0]), origin)
     return series, missing
 
 
@@ -106,7 +130,7 @@ def topic_series(frames: list[dict], origin: float, metric_module=None) -> tuple
                     keys_used.add(key.value)
     definitions = [
         ("Vehicle speed", "m/s", "matched_chassis", ("vehicle_speed_average",)),
-        ("Wheel acceleration (adaptive 7-6-4 Hz)", "m/s2", "matched_chassis", ("accleration_on_wheel",)),
+        ("Wheel acceleration (adaptive 8-7-6-4 Hz)", "m/s2", "matched_chassis", ("accleration_on_wheel",)),
         ("Slope acceleration", "m/s2", "matched_msd_control", ("slope_acc",)),
         ("Front range", "m", "matched_fusion", ("closest_obj_x",)),
         ("Front TTC", "s", "matched_fusion", ("min_ttc",)),
@@ -136,7 +160,7 @@ def topic_series(frames: list[dict], origin: float, metric_module=None) -> tuple
                 values.extend(curve.values())
                 times.append(times[-1])
                 values.append(np.nan)
-            series.append(PlotSeries("Screening acceleration (adaptive 7-6-4 Hz)", "m/s2",
+            series.append(PlotSeries("Screening acceleration (adaptive 8-7-6-4 Hz)", "m/s2",
                                      np.asarray(times), np.asarray(values)))
     for label, unit, source, keys in definitions:
         samples = {}
@@ -224,14 +248,11 @@ def topic_series(frames: list[dict], origin: float, metric_module=None) -> tuple
     for key, samples in sorted(channels.items()):
         axis = np.asarray(sorted(samples), dtype=float)
         series.append(PlotSeries(key, "raw", axis, np.asarray([samples[t] for t in axis])))
-    road_samples = dict(sample for frame in frames for sample in frame.get("_road_excitation_samples", []))
-    if road_samples:
-        axis = np.asarray(sorted(road_samples), dtype=float)
-        series.append(PlotSeries("/mla/egopose.acceleration.acceleration_local.az * 9.81", "m/s2",
-                                 axis / 1000.0 - origin,
-                                 np.asarray([road_samples[t] * 9.81 for t in axis])))
-        for label, value in (("Road lower threshold", 8.31), ("Road upper threshold", 11.31)):
-            series.append(PlotSeries(label, "m/s2", axis / 1000.0 - origin, np.full(len(axis), value)))
+    road = vertical_series(
+        (sample for frame in frames for sample in frame.get("_road_excitation_samples", [])), origin
+    )
+    if road:
+        series[0:0] = road
     else:
         missing.append("/mla/egopose.acceleration.acceleration_local.az")
     if metric_module is not None and Path(metric_module.__file__).stem == "stop_jerk":
@@ -245,7 +266,7 @@ def topic_series(frames: list[dict], origin: float, metric_module=None) -> tuple
                 axis = np.asarray(sorted(samples), dtype=float)
                 values = np.asarray([samples[t] for t in axis])
                 if np.any(np.isfinite(values)):
-                    label = ("Stop jerk actual acceleration (adaptive 7-6-4 Hz)" if key == "acc_ego_real"
+                    label = ("Stop jerk actual acceleration (adaptive 8-7-6-4 Hz)" if key == "acc_ego_real"
                              else "Stop jerk source: " + key)
                     series.insert(0 if source == "control" else priority, PlotSeries(
                         label, unit, axis / 1000 - origin, values))
@@ -315,11 +336,11 @@ def draw_overview(series: list[PlotSeries], title: str, spans: list[tuple[float,
         raise ValueError("没有至少两个有效采样点的关键信号")
     groups: dict[str, list[PlotSeries]] = {}
     for item in available:
-        groups.setdefault(item.unit, []).append(item)
+        groups.setdefault(item.group or item.unit, []).append(item)
     panels = []
     for unit, items in groups.items():
-        count = 1 if unit == "raw" else 3
-        panels.extend((unit, items[index:index + count]) for index in range(0, len(items), count))
+        count = len(items) if items[0].group else (1 if unit == "raw" else 3)
+        panels.extend((items[0].unit, items[index:index + count]) for index in range(0, len(items), count))
     width, panel_height = 1500, 260
     image = Image.new("RGB", (width, 110 + len(panels) * panel_height), "#f6f8fc")
     draw = ImageDraw.Draw(image)

@@ -908,7 +908,7 @@ def measure_segment(frame: SignalFrame, seg: Segment, measure: str, *, smooth_ac
     def acceleration_window() -> np.ndarray:
         values = acceleration_values()[seg.start : seg.end + 1]
         if smooth_acceleration:
-            extra["acceleration_filter"] = "adaptive_butterworth_7_6_4_hz"
+            extra["acceleration_filter"] = "adaptive_butterworth_8_7_6_4_hz"
         return values
 
     def jerk_values() -> np.ndarray:
@@ -944,7 +944,7 @@ def measure_segment(frame: SignalFrame, seg: Segment, measure: str, *, smooth_ac
     if measure in ("max_abs_acc", "max_abs_smoothed_acc"):
         values = acceleration_window()
         if measure == "max_abs_smoothed_acc":
-            extra["acceleration_filter"] = "adaptive_butterworth_7_6_4_hz"
+            extra["acceleration_filter"] = "adaptive_butterworth_8_7_6_4_hz"
         if values.size == 0 or np.all(np.isnan(values)):
             return None, None, extra
         idx = int(np.nanargmax(np.abs(values)))

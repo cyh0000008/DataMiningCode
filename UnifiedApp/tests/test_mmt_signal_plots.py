@@ -99,7 +99,7 @@ with tempfile.TemporaryDirectory() as folder:
             channel.create_dataset(message, data=data)
     series, missing = can_series(FolderSession(h5path), [], 100.)
     assert not missing
-    filtered = next(item for item in series if item.label == "Acceleration (adaptive 7-6-4 Hz)")
+    filtered = next(item for item in series if item.label == "Acceleration (adaptive 8-7-6-4 Hz)")
     original = next(item for item in series if item.label == "Acceleration")
     assert np.max(abs(filtered.values - original.values)) > 0
     jerk = next(item for item in series if item.unit == "m/s3")
@@ -119,11 +119,18 @@ with tempfile.TemporaryDirectory() as folder:
     } for timestamp, acc in zip(t, np.sin(t * 3))]
     topic, missing = topic_series(frames + [frames[-1]], 100.)
     assert missing == ["/mla/egopose.acceleration.acceleration_local.az"], missing
+    frames[0]["_road_excitation_samples"] = [(100000., 1.), (100100., 1. + 0.8 / 9.81)]
+    with_vertical, missing = topic_series(frames, 100.)
+    assert not missing
+    excitation, hz7, hz6, hz4 = [item for item in with_vertical if item.group == "Z-axis excitation"]
+    np.testing.assert_allclose(excitation.time_s, [0., 0.1])
+    np.testing.assert_allclose(excitation.values, [0., 0.8])
+    np.testing.assert_allclose([hz7.values[0], hz6.values[0], hz4.values[0]], [0.5, 0.8, 1.5])
     assert any(item.label == "matched_chassis.vehicle_speed_average" for item in topic)
     assert not any(item.label.startswith("matched_chassis.abs_") for item in topic)
     total = next(item for item in topic if item.label.startswith("Total acceleration"))
     np.testing.assert_allclose(total.values, np.sin(t * 3) + .2)
-    assert any(item.label == "Wheel acceleration (adaptive 7-6-4 Hz)" for item in topic)
+    assert any(item.label == "Wheel acceleration (adaptive 8-7-6-4 Hz)" for item in topic)
     assert any(item.label == "Wheel acceleration (raw)" for item in topic)
     assert len(total.time_s) == len(t)  # Repeated chassis references do not duplicate samples.
     assert any(item.label == "Candidate 2 id" and np.all(item.values == 8) for item in topic)
