@@ -8,6 +8,22 @@ J6B_OSCILLATION_MAX_SECONDS = 1.5
 J6B_OSCILLATION_MIN_LEG_MPS2 = 0.50
 
 
+def j6b_jerk_events(times, acceleration, valid, *, thresholds=None):
+    oscillations = repeated_jerk_events(
+        times, acceleration, valid, thresholds=thresholds, j6b_oscillation=True,
+    )
+    strong_events = repeated_jerk_events(times, acceleration, valid, thresholds=thresholds)
+    for event in oscillations:
+        event["detection_type"] = "continuous_longitudinal_oscillation"
+    for event in strong_events:
+        event["detection_type"] = "legacy_acceleration_jerk"
+    return sorted(oscillations + [
+        event for event in strong_events
+        if not any(event["start_index"] < other["end_index"]
+                   and other["start_index"] < event["end_index"] for other in oscillations)
+    ], key=lambda event: event["start_index"])
+
+
 def repeated_jerk_events(times, acceleration, valid, *, interface="Ax", drive=None, brake=None,
                          thresholds=None, j6b_oscillation=False):
     if interface not in ("Fx", "Ax"):

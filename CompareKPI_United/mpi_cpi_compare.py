@@ -298,10 +298,16 @@ for _powertrain in POWERTRAIN_TYPES:
 
             waveform = (
                 "实际加速度经Z轴自适应双向低通，0.3秒拟合jerk用于辨认方向。"
-                "连续至少2个完整周期，每方向至少3点越过±0.8m/s³。"
+                "两条分支任一通过。两者均要求至少2个连续完整周期，每方向至少3点越过±0.8m/s³。"
+                "连续纵向振荡分支要求"
                 f"0.5s<窗口时长≤{J6B_OSCILLATION_MAX_SECONDS:g}s，"
                 f"单程变化≥{J6B_OSCILLATION_MIN_LEG_MPS2:.2f}m/s²。"
-                "每周期1秒内峰谷差≥0.75m/s²。"
+                "旧版加速度分支要求0.5s<窗口时长≤4s，单程变化≥0.30m/s²，"
+                f"正jerk≥{JERK_INTENSITY['min_positive_jerk_peak']:g}、"
+                f"负jerk≤{JERK_INTENSITY['max_negative_jerk_peak']:g}、"
+                f"|jerk|P95≥{JERK_INTENSITY['min_abs_jerk_p95']:g}m/s³。"
+                "旧版分支还要求内部峰谷与前后各0.45秒处的加速度差均≥0.30m/s²，"
+                "超出候选窗口时取窗口边界。两条分支均要求每周期1秒内峰谷差≥0.75m/s²。"
                 f"高通峰值≥{JERK_INTENSITY['min_highpass_accel_peak']:g}m/s²，"
                 f"高通RMS≥{JERK_INTENSITY['min_highpass_accel_rms']:g}m/s²。Fx和Ax均以加速度波形判定。"
             )

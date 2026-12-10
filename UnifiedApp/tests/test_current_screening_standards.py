@@ -93,8 +93,12 @@ class CurrentScreeningStandardsTests(unittest.TestCase):
                         if profile == "J6B":
                             self.assertIn("0.5s<窗口时长≤1.5s", text)
                             self.assertIn("单程变化≥0.50m/s²", text)
-                            self.assertIn("连续至少2个完整周期", text)
+                            self.assertIn("至少2个连续完整周期", text)
+                            self.assertIn("两条分支任一通过", text)
                             self.assertIn("Fx和Ax均以加速度波形判定", text)
+                            self.assertIn("正jerk≥9", text)
+                            self.assertIn("负jerk≤-4", text)
+                            self.assertIn("|jerk|P95≥3.5", text)
                             continue
                         self.assertIn("0.3s", text)
                         self.assertIn("0.75", text)

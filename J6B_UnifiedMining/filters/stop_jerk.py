@@ -5,7 +5,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from mining_common.stop_jerk import ControlSample, ChassisSample, UnpSample, detect_stop_times, analyze_event
 from metric_utils import BaseMetric, Segment, event_from_segment, result_from_events
-from mining_common.jerk_screening import repeated_jerk_events
+from mining_common.jerk_screening import j6b_jerk_events
 
 
 class StopJerkMetric(BaseMetric):
@@ -30,8 +30,8 @@ class StopJerkMetric(BaseMetric):
             total += 1
             start = int(np.searchsorted(t, event.start_time_ms))
             end = min(frame.length - 1, int(np.searchsorted(t, stop)))
-            oscillations = repeated_jerk_events(frame.time_s[start:end+1], frame.col("acceleration")[start:end+1],
-                                               np.ones(end-start+1,bool), j6b_oscillation=True)
+            oscillations = j6b_jerk_events(frame.time_s[start:end+1], frame.col("acceleration")[start:end+1],
+                                           np.ones(end-start+1,bool))
             if oscillations:
                 strongest = max(oscillations, key=lambda swing: swing["severity"])
                 segment = Segment(start + strongest["start_index"], start + strongest["end_index"])

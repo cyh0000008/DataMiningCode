@@ -22,7 +22,7 @@ from signal_preprocessor import SignalFrame
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from mining_common.jerk_screening import repeated_jerk_events, PARAMETERS
+from mining_common.jerk_screening import j6b_jerk_events, PARAMETERS
 
 
 class AccTorqueJerkinessCountMetric(BaseMetric):
@@ -83,8 +83,7 @@ class AccTorqueJerkinessCountMetric(BaseMetric):
         thresholds = {key: getattr(self, key, value) for key, value in PARAMETERS.items()}
         thresholds["min_highpass_accel_peak"] = self.min_highpass_acc_peak
         thresholds["min_highpass_accel_rms"] = self.min_highpass_acc_rms
-        swings = repeated_jerk_events(frame.time_s, frame.col("acceleration"), valid,
-                                      thresholds=thresholds, j6b_oscillation=True)
+        swings = j6b_jerk_events(frame.time_s, frame.col("acceleration"), valid, thresholds=thresholds)
         events = []
         for swing in swings:
             seg = Segment(swing["start_index"], swing["end_index"])
