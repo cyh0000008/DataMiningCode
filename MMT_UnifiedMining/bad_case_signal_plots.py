@@ -289,12 +289,25 @@ def event_spans(detail: str) -> list[tuple[float, float]]:
     return spans
 
 
-def problem_annotations(detail: str, pipeline: str, origin: float):
+def problem_annotations(detail: str, pipeline: str, origin: float, plot_range=None):
     """Translate logged event times to the same axis as the plotted signals."""
     if pipeline == "can":
-        spans = [(a - origin, b - origin) for a, b in event_spans(detail)]
+        def offset(start, end):
+            # CAN CSV Event start/end are already relative to the recording.
+            # Older details and transition times can still use the CAN clock.
+            if plot_range is not None:
+                left, right = plot_range
+                if left <= end and start <= right:
+                    return 0.0
+            return origin
+
+        spans = []
+        for start, end in event_spans(detail):
+            shift = offset(start, end)
+            spans.append((start - shift, end - shift))
         transition_times = re.findall(r"\[Event\s+state1_start=[\d.]+,\s*state2_return=([\d.]+)", detail)
-        return spans, [float(time) - origin for time in transition_times]
+        points = [float(time) for time in transition_times]
+        return spans, [point - offset(point, point) for point in points]
     number = r"([-+]?\d+(?:\.\d+)?)"
     fields = ("time", "min_decel_time", "min_spd_time", "min_jerk_time",
               "max_jerk_time", "max_acc_val_time", "max_accel_time", "max_acc_time_ms",
@@ -432,8 +445,12 @@ def embed_plots(sheet: Any, rows: list[dict], load_series: Callable[[dict], tupl
                 item.label for item in series
                 if np.count_nonzero(np.isfinite(item.time_s) & np.isfinite(item.values)) < 2
             ]
+            finite_axes = [item.time_s[np.isfinite(item.time_s)] for item in series]
+            finite_axes = [axis for axis in finite_axes if axis.size]
+            plot_range = (min(axis.min() for axis in finite_axes),
+                          max(axis.max() for axis in finite_axes)) if finite_axes else None
             spans, markers = problem_annotations(str(row["detail_content"]), row["pipeline_type"],
-                                                 row.get("plot_origin_s", 0.0))
+                                                 row.get("plot_origin_s", 0.0), plot_range)
             if row.get("metric_name") == "follow_stop_max_acc" and row["pipeline_type"] == "topic":
                 origin = row.get("plot_origin_s", 0.0)
                 for entry in re.findall(r"\[跟停双口径 ([^\]]+)\]", str(row["detail_content"])):

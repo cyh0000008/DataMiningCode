@@ -137,6 +137,8 @@ with tempfile.TemporaryDirectory() as folder:
     assert event_spans("[Event start=1.000, end=2.000, severity=1]") == [(1., 2.)]
     assert event_spans("max_jerk_time:100000.0") == []  # Do not guess time units or events.
     assert problem_annotations("[Event start=101, end=102]", "can", 100) == ([(1., 2.)], [])
+    assert problem_annotations("[Event start=24.898, end=26.498]", "can",
+                               1795920057.483, (0, 44.4)) == ([(24.898, 26.498)], [])
     assert problem_annotations("[Max Acc Dangerous! max_acc_val_time:101000] "
                                "[max_acc_val_time:102000] [BadPoint time_ms=103000]",
                                "topic", 100) == ([], [1., 3.])
