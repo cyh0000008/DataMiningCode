@@ -136,9 +136,9 @@ def repeated_jerk_events(times, acceleration, valid, *, interface="Ax", drive=No
                 if not matched:
                     continue
             amplitude = float(np.ptp(smooth[sl]))
-            output.append(dict(start_index=start+left,end_index=start+right,
+            output.append(dict(start_index=int(start+left),end_index=int(start+right),
                 start_timestamp=float(t[start+left]),end_timestamp=float(t[start+right]),
-                duration=float(duration),sample_count=right-left+1,amplitude=amplitude,sign_flips=3,
+                duration=float(duration),sample_count=int(right-left+1),amplitude=amplitude,sign_flips=3,
                 complete_cycles=2,severity=100*amplitude/.75,detection_type='repeated_intensity_verified',**strength))
             last_accepted = right
         start = end
