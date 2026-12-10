@@ -427,10 +427,6 @@ def load_metrics(
             raise TypeError("create_metric() in %s did not return BaseMetric" % file_path)
         metric.powertrain_type = powertrain_type
         metric.brake_interface = normalize_brake_interface((config or {}).get("brake_interface", "Fx"))
-        if metric.name in {"acc_torque_jerkiness_count", "acc_jerkiness_after_override_release",
-                           "acc_override_brake_request_jerkiness", "acc_start_no_override_jerkiness"} and metric.brake_interface == "Fx":
-            metric.required_fields = tuple(dict.fromkeys((*metric.required_fields,
-                "actual_drive_torque", "actual_brake_torque", "actual_drive_torque_valid", "actual_brake_torque_valid")))
         if not metric_matches_signal_scope(metric, config, metric_signal_scope):
             continue
         metrics.append(metric)

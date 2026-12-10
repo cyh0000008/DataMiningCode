@@ -80,18 +80,11 @@ class AccTorqueJerkinessCountMetric(BaseMetric):
         return valid
 
     def _evaluate_with_valid(self, frame: SignalFrame, valid: np.ndarray) -> MetricResult:
-        interface = getattr(self, "brake_interface", "Fx")
-        drive = brake = None
-        if interface == "Fx":
-            drive = frame.col("actual_drive_torque").astype(float).copy()
-            brake = frame.col("actual_brake_torque").astype(float).copy()
-            drive[~np.isclose(frame.col("actual_drive_torque_valid"), 0.0)] = np.nan
-            brake[~np.isclose(frame.col("actual_brake_torque_valid"), 0.0)] = np.nan
         thresholds = {key: getattr(self, key, value) for key, value in PARAMETERS.items()}
         thresholds["min_highpass_accel_peak"] = self.min_highpass_acc_peak
         thresholds["min_highpass_accel_rms"] = self.min_highpass_acc_rms
         swings = repeated_jerk_events(frame.time_s, frame.col("acceleration"), valid,
-                                      interface=interface, drive=drive, brake=brake, thresholds=thresholds)
+                                      thresholds=thresholds, j6b_oscillation=True)
         events = []
         for swing in swings:
             seg = Segment(swing["start_index"], swing["end_index"])

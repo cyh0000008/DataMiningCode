@@ -35,6 +35,9 @@ result = StopJerkMetric().evaluate(frame)
 assert (result.total_cases, result.bad_cases) == (1, 0), result
 frame.fields['acceleration'] = -4+4*np.cos(2*np.pi*t/.8)
 result = StopJerkMetric().evaluate(frame)
+assert (result.total_cases, result.bad_cases) == (1, 0), result
+frame.fields['acceleration'] = -4+4*np.cos(2*np.pi*t/.7)
+result = StopJerkMetric().evaluate(frame)
 assert (result.total_cases, result.bad_cases) == (1, 1), result
 sys.path.insert(0, str(root / "MMT_UnifiedMining"))
 path = root / "MMT_UnifiedMining/metrics/topic/code/stop_jerk.py"

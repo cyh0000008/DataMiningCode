@@ -4,11 +4,18 @@ from mining_common.stop_jerk import moving_average, fitted_jerk, max_rolling_ran
 
 from mining_common.calibration import JERK_INTENSITY as PARAMETERS
 
+J6B_OSCILLATION_MAX_SECONDS = 1.5
+J6B_OSCILLATION_MIN_LEG_MPS2 = 0.50
+
 
 def repeated_jerk_events(times, acceleration, valid, *, interface="Ax", drive=None, brake=None,
-                         thresholds=None):
+                         thresholds=None, j6b_oscillation=False):
     if interface not in ("Fx", "Ax"):
         raise ValueError("Invalid brake interface")
+    if j6b_oscillation:
+        interface = "Ax"  # The trial uses the same acceleration criteria for both interfaces.
+    max_duration = J6B_OSCILLATION_MAX_SECONDS if j6b_oscillation else 4.0
+    min_leg = J6B_OSCILLATION_MIN_LEG_MPS2 if j6b_oscillation else .30
     p = {**PARAMETERS, **(thresholds or {})}
     t, a, valid = np.asarray(times, float), np.asarray(acceleration, float), np.asarray(valid, bool)
     if not (t.shape == a.shape == valid.shape):
@@ -51,7 +58,7 @@ def repeated_jerk_events(times, acceleration, valid, *, interface="Ax", drive=No
             turns = [u[1] + int(np.argmax(u[2]*smooth[u[1]:v[0]+1])) for u,v in zip(block,block[1:])]
             vertices = [left, *turns, right]
             duration = x[right] - x[left]
-            if left < last_accepted or not .5 < duration <= 4.0 + 1e-9:
+            if left < last_accepted or not .5 < duration <= max_duration + 1e-9:
                 continue
             # A clipped first/last half-leg is not a complete cycle. Interior
             # extrema are supported by both directions; at a scene edge require
@@ -59,9 +66,9 @@ def repeated_jerk_events(times, acceleration, valid, *, interface="Ax", drive=No
             if ((left == 0 and abs(edge_slope[left]) > .8) or
                 (right == len(x)-1 and abs(edge_slope[right]) > .8)):
                 continue
-            if any(abs(smooth[v]-smooth[u]) < .30 for u,v in zip(vertices,vertices[1:])):
+            if any(abs(smooth[v]-smooth[u]) < min_leg for u,v in zip(vertices,vertices[1:])):
                 continue
-            if any(min(abs(smooth[k]-smooth[max(left,np.searchsorted(x,x[k]-.45))]),
+            if not j6b_oscillation and any(min(abs(smooth[k]-smooth[max(left,np.searchsorted(x,x[k]-.45))]),
                        abs(smooth[k]-smooth[min(right,np.searchsorted(x,x[k]+.45,side='right')-1)])) < .30
                    for k in turns):
                 continue
@@ -76,10 +83,12 @@ def repeated_jerk_events(times, acceleration, valid, *, interface="Ax", drive=No
                             abs_jerk_p95=float(np.percentile(abs(j),95)),
                             highpass_acc_peak=float(np.max(abs(highpass[sl]))),
                             highpass_acc_rms=float(np.sqrt(np.mean(highpass[sl]**2))))
-            if (strength['positive_jerk_peak'] < p['min_positive_jerk_peak'] or
+            if not j6b_oscillation and (
+                strength['positive_jerk_peak'] < p['min_positive_jerk_peak'] or
                 strength['negative_jerk_peak'] > p['max_negative_jerk_peak'] or
-                strength['abs_jerk_p95'] < p['min_abs_jerk_p95'] or
-                strength['highpass_acc_peak'] < p['min_highpass_accel_peak'] or
+                strength['abs_jerk_p95'] < p['min_abs_jerk_p95']):
+                continue
+            if (strength['highpass_acc_peak'] < p['min_highpass_accel_peak'] or
                 strength['highpass_acc_rms'] < p['min_highpass_accel_rms']):
                 continue
             if interface == "Fx":

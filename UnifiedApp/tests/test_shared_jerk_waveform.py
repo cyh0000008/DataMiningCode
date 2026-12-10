@@ -39,7 +39,7 @@ from filters.acc_jerkiness_after_override_release import AccJerkinessAfterOverri
 from filters.acc_override_brake_request_jerkiness import AccOverrideBrakeRequestJerkinessMetric
 from filters.acc_start_no_override_jerkiness import AccStartNoOverrideJerkinessMetric
 t=np.arange(0,10,.02)
-a=-4+4*np.cos(2*np.pi*t/.8)
+a=-4+4*np.cos(2*np.pi*t/.7)
 frame=SignalFrame('test','',{},dict(time_s=t, acceleration=a, ego_speed=np.ones(len(t))*10,
  acc_active_flag=np.ones(len(t)),pedal_override_flag=np.zeros(len(t))),{})
 for cls in (AccTorqueJerkinessCountMetric,AccJerkinessAfterOverrideReleaseMetric,AccOverrideBrakeRequestJerkinessMetric,AccStartNoOverrideJerkinessMetric):
@@ -47,13 +47,14 @@ for cls in (AccTorqueJerkinessCountMetric,AccJerkinessAfterOverrideReleaseMetric
 metric=AccTorqueJerkinessCountMetric()
 metric.brake_interface='Ax'
 assert metric.evaluate(frame).bad_cases>0
-# Fx requires valid torque (0 means valid on both pipelines).
+# J6B Fx screens the same acceleration waveform without torque.
 metric.brake_interface='Fx'
+assert metric.evaluate(frame).bad_cases>0
 frame.fields.update(actual_drive_torque=1000*a, actual_brake_torque=-1000*a,
  actual_drive_torque_valid=np.zeros(len(t)), actual_brake_torque_valid=np.zeros(len(t)))
 assert metric.evaluate(frame).bad_cases>0
 frame.fields['actual_drive_torque_valid'][:]=1
-assert metric.evaluate(frame).bad_cases==0
+assert metric.evaluate(frame).bad_cases>0
 metric.brake_interface='Ax'
 assert metric.evaluate(frame).bad_cases>0
 sys.path.insert(0,str(root/'MMT_UnifiedMining'))

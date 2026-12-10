@@ -293,7 +293,21 @@ for _powertrain in POWERTRAIN_TYPES:
             f"驱动/制动扭矩上升速率≥{JERK_INTENSITY['min_drive_rate_peak_near_positive_jerk']:g}/"
             f"{JERK_INTENSITY['min_brake_rate_peak_near_negative_jerk']:g}Nm/s"
         )
-        _standards["刹停顿挫"] = "刹停前最多8s；" + waveform.split("；Ax不使用扭矩")[0] + "；Ax不使用任何扭矩条件"
+        if _is_j6b:
+            from mining_common.jerk_screening import J6B_OSCILLATION_MAX_SECONDS, J6B_OSCILLATION_MIN_LEG_MPS2
+
+            waveform = (
+                "实际加速度经Z轴自适应双向低通，0.3秒拟合jerk用于辨认方向。"
+                "连续至少2个完整周期，每方向至少3点越过±0.8m/s³。"
+                f"0.5s<窗口时长≤{J6B_OSCILLATION_MAX_SECONDS:g}s，"
+                f"单程变化≥{J6B_OSCILLATION_MIN_LEG_MPS2:.2f}m/s²。"
+                "每周期1秒内峰谷差≥0.75m/s²。"
+                f"高通峰值≥{JERK_INTENSITY['min_highpass_accel_peak']:g}m/s²，"
+                f"高通RMS≥{JERK_INTENSITY['min_highpass_accel_rms']:g}m/s²。Fx和Ax均以加速度波形判定。"
+            )
+        _standards["刹停顿挫"] = "刹停前最多8s；" + (
+            waveform if _is_j6b else waveform.split("；Ax不使用扭矩")[0] + "；Ax不使用任何扭矩条件"
+        )
         start_window = 3 if not _is_j6b and _is_ice else 1
         _standards.update({
             "顿挫": f"ACC active且无override、车速>0；排除override释放后2s及起步{start_window}s；" + waveform,
