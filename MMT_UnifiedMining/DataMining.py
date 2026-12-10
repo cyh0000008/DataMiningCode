@@ -1407,6 +1407,7 @@ def process_can_folder(
                 run_timestamp=run_timestamp,
                 segment_start_timestamp=segment_start_timestamp,
                 replace_existing=replace_existing_results,
+                unp_source_folders=folder_context["context_folder_paths"],
             )
             if run_state is not None:
                 run_state.finish_task(
@@ -1936,6 +1937,8 @@ def process_topic_folder(
                 mileage_km=0.0,
                 run_timestamp=run_timestamp,
                 replace_existing=replace_existing_results,
+                unp_source_folders=[folder_path, next_folder_path]
+                if frames_for_metric is cross_done_frames and next_folder_path else [folder_path],
             )
             if run_state is not None:
                 run_state.finish_task(
@@ -2132,6 +2135,7 @@ def save_metric_result(
     run_timestamp: str,
     segment_start_timestamp: float | None = None,
     replace_existing: bool = False,
+    unp_source_folders: list[str] | None = None,
 ) -> Path:
     output_path = pipeline.output_dir / f"{metric.output_prefix}_{run_timestamp}.csv"
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -2167,6 +2171,13 @@ def save_metric_result(
         row["检查结果"] = "未统计"
         row["总Case"] = row["Bad Case"] = row["Metric Value Count"] = 0
         row["段里程(km)"] = row["Metric Value Sum"] = 0.0
+    elif row["Bad Case"] > 0:
+        from unp_problem_timestamps import format_unp_problem_timestamps
+
+        stamp = format_unp_problem_timestamps(
+            details, unp_source_folders or [folder_path], pipeline.type, segment_start_timestamp,
+        )
+        row["符合要求的内容"] += "; " + stamp
 
     if replace_existing and output_path.exists():
         upsert_metric_csv_row(output_path, fieldnames, row)

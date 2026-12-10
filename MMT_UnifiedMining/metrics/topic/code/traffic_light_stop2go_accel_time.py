@@ -114,6 +114,7 @@ def _core_process(comprehensive_frames: List[Dict]) -> Tuple[bool, List[str], Di
         else:
             accel_time_str =f"未发现红绿灯起步，加速度至8m/s的片段"
         if accel_time > 6.0:
+            accel_time_str += f" [BadPoint time_ms={accel_end_time:.3f}]"
             case_statistics["Bad Case"] += 1
             case_statistics["Severity Score"] = max(case_statistics["Severity Score"], _cal_severity_score(accel_time))
             

@@ -124,6 +124,7 @@ def _core_process(comprehensive_frames: List[Dict]) -> Tuple[bool, List[str], Di
             duration_seconds = None
 
         if duration_seconds is not None and duration_seconds > MAX_DURATION_THRESHOLD:
+            duration_str += f" [BadPoint time_ms={velocity_over_time_ms:.3f}]"
             case_statistics["Bad Case"] += 1
             case_statistics["Severity Score"] = max(
                 case_statistics["Severity Score"],

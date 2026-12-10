@@ -104,6 +104,7 @@ def _core_process(comprehensive_frames: List[Dict]) -> Tuple[bool, List[str], Di
         if max_jerk_val is not None:
             duration_str = f"第{idx+1}片段，最大的jerk为{max_jerk_val}，max_jerk_time_ms:{max_jerk_idx:.3f}"
             if max_jerk_val > 2.5:
+                duration_str += f" [BadPoint time_ms={max_jerk_idx:.3f}]"
                 case_statistics["Bad Case"] += 1
                 case_statistics["Severity Score"] = max(case_statistics["Severity Score"], _cal_severity_score(max_jerk_val))
         else:
