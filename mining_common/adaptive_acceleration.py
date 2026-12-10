@@ -1,9 +1,9 @@
 """Offline zero-phase longitudinal filtering with vertical-excitation weighting."""
 import numpy as np
 
-BASE_HZ = 8.0
-MID_HZ = 7.0
-STRONG_FILTER_START_HZ = 6.0
+BASE_HZ = 7.0
+MID_HZ = 6.0
+STRONG_FILTER_START_HZ = 5.0
 MIN_HZ = 4.0
 MID_EXCITATION_MPS2 = 0.5
 STRONG_FILTER_START_MPS2 = 0.8

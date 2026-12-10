@@ -73,7 +73,7 @@ class AccBrakeRapidToggleDecelJumpCountMetric(BaseMetric):
                         "screening_measure": "smoothed_decel_range",
                         "screening_value": decel_range,
                         "screening_upper": self.decel_range_threshold,
-                        "acceleration_filter": "adaptive_butterworth_8_7_6_4_hz",
+                        "acceleration_filter": "adaptive_butterworth_7_6_5_4_hz",
                     },
                 ))
             index = return_index + 1
