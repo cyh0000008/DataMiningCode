@@ -90,23 +90,11 @@ class CurrentScreeningStandardsTests(unittest.TestCase):
                 self.assertEqual(distance, expected_range)
                 for name, text in standards.items():
                     if name in {"顿挫", "Override后顿挫", "进Override后顿挫", "起步顿挫", "刹停顿挫"}:
-                        if profile == "J6B":
-                            self.assertIn("0.5s<窗口时长≤1.5s", text)
-                            self.assertIn("单程变化≥0.50m/s²", text)
-                            self.assertIn("至少2个连续完整周期", text)
-                            self.assertIn("两条分支任一通过", text)
-                            self.assertIn("Fx和Ax均以加速度波形判定", text)
-                            self.assertIn("正jerk≥9", text)
-                            self.assertIn("负jerk≤-4", text)
-                            self.assertIn("|jerk|P95≥3.5", text)
-                            continue
                         self.assertIn("0.4s", text)
-                        self.assertIn("0.75", text)
-                        self.assertIn("连续≥2个完整往返周期", text)
-                        self.assertIn("正jerk≥9", text)
-                        self.assertIn("负jerk≤-4", text)
-                        self.assertIn("Ax不使用", text)
-                        if name != "刹停顿挫":
+                        self.assertIn("两条分支任一通过", text)
+                        self.assertIn("连续振荡分支高通峰值≥0.30", text)
+                        self.assertIn("旧版分支高通峰值≥0.40", text)
+                        if profile == "MMT" and name != "刹停顿挫":
                             self.assertIn("1500/2500", text)
                         continue
                     self.assertNotIn("场景", text)

@@ -123,7 +123,7 @@ for name, function in (
     ("acc_heavy_braking_count", "count_acc_heavy_braking_events"),
 ):
     module = importlib.import_module("metrics.can.code." + name)
-    detector = "repeated_jerk_events" if name == "acc_jerkiness" else "sustained_jerk"
+    detector = "combined_jerk_events" if name == "acc_jerkiness" else "sustained_jerk"
     with patch.object(module, detector, wraps=getattr(module, detector)) as calculate:
         result = getattr(module, function)(session)
         calculate.assert_called_once()

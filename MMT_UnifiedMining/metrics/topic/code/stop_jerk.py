@@ -5,7 +5,7 @@ import math
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 from mining_common.stop_jerk import ControlSample, ChassisSample, UnpSample, detect_stop_times, analyze_event
 from longitudinal_preprocessor import is_driver_override
-from mining_common.jerk_screening import repeated_jerk_events
+from mining_common.jerk_screening import combined_jerk_events
 
 METRIC_CATEGORY = "CPI"
 
@@ -45,7 +45,7 @@ def __run_haoran_data_run__(frames):
         # Keep stop eligibility and CPI denominator; replace only the bad-case decision.
         actual = [s for s in control if event.start_time_ms <= s.t_ms <= stop]
         times = [(s.t_ms - actual[0].t_ms) / 1000.0 for s in actual]
-        oscillations = repeated_jerk_events(times, [s.acc_real for s in actual],
+        oscillations = combined_jerk_events(times, [s.acc_real for s in actual],
                                            [True] * len(actual), interface="Ax")
         event.bad = bool(oscillations)
         total += 1

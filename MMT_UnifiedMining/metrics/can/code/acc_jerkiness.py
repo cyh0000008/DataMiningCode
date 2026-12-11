@@ -13,7 +13,7 @@ from signal_lib import FolderSession, mask_to_segments
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 from mining_common.stop_jerk import DEFAULTS as STOP_JERK_DEFAULTS
-from mining_common.jerk_screening import repeated_jerk_events, PARAMETERS as INTENSITY_PARAMETERS
+from mining_common.jerk_screening import combined_jerk_events, PARAMETERS as INTENSITY_PARAMETERS
 
 
 METRIC_CATEGORY = "MPI"
@@ -69,8 +69,7 @@ REQUIRED_SIGNALS = [ACCELERATION_SIGNAL, SPEED_SIGNAL, ACC_ACTIVE_SIGNAL, PEDAL_
 
 
 def required_signals_for_interface(interface):
-    return REQUIRED_SIGNALS + ([ACTUAL_DRIVE_TORQUE_SIGNAL, ACTUAL_BRAKE_TORQUE_SIGNAL,
-        ACTUAL_DRIVE_TORQUE_VALID_SIGNAL, ACTUAL_BRAKE_TORQUE_VALID_SIGNAL] if interface == "Fx" else [])
+    return list(REQUIRED_SIGNALS)
 
 SIGNAL_KEYS = {
     "acceleration": ACCELERATION_SIGNAL,
@@ -318,18 +317,21 @@ def evaluate_acc_jerkiness_from_axis(
     interface = brake_interface or getattr(session, "brake_interface", "Fx")
     thresholds = {name: value for name, value in locals().copy().items() if name in INTENSITY_PARAMETERS}
     drive = brake = None
-    if interface == "Fx":
-        if session is None:
-            raise ValueError("Fx 顿挫筛选需要有效扭矩会话")
+    torque_signals = (ACTUAL_DRIVE_TORQUE_SIGNAL, ACTUAL_BRAKE_TORQUE_SIGNAL,
+                      ACTUAL_DRIVE_TORQUE_VALID_SIGNAL, ACTUAL_BRAKE_TORQUE_VALID_SIGNAL)
+    torque_available = interface == "Fx" and session is not None and all(
+        session.has_signal(signal) for signal in torque_signals
+    )
+    if torque_available:
         drive, brake = sample_torque_signals_to_axis(session, axis, start_timestamp, end_timestamp)
-    events = repeated_jerk_events(axis, accel_values, valid, interface=interface,
+    events = combined_jerk_events(axis, accel_values, valid, interface=interface,
                                   drive=drive, brake=brake, thresholds=thresholds)
     candidate_count = len({i for event in events for i in range(event["start_index"], event["end_index"] + 1)})
     return _make_jerkiness_result(
         metric_name, "repeated_intensity_verified", sum(valid), candidate_count, list(axis), events,
         start_timestamp, end_timestamp,
         {**JERK_PARAMETERS, **INTENSITY_PARAMETERS, **thresholds, "brake_interface": interface,
-         "torque_filter_enabled": interface == "Fx", **{key: value for key, value in STOP_JERK_DEFAULTS.items()
+         "torque_filter_enabled": torque_available, **{key: value for key, value in STOP_JERK_DEFAULTS.items()
          if key.startswith("actual_") or key in {"smooth_window_s", "jerk_fit_window_s", "control_max_gap_s"}}},
     )
 

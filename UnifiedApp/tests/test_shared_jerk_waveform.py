@@ -77,7 +77,7 @@ assert fx['event_count']>0
 torque_session.invalid=1
 fx=m.evaluate_acc_jerkiness_from_axis(torque_session,t.tolist(),a.tolist(),[True]*len(t),0,10,'test','test')
 assert fx['event_count']==0
-assert m.ACTUAL_DRIVE_TORQUE_SIGNAL in m.required_signals_for_interface('Fx')
+assert m.ACTUAL_DRIVE_TORQUE_SIGNAL not in m.required_signals_for_interface('Fx')
 assert m.ACTUAL_DRIVE_TORQUE_SIGNAL not in m.required_signals_for_interface('Ax')
 truncated=m.evaluate_acc_jerkiness_from_axis(None,t.tolist(),a[:-5].tolist(),[True]*len(t),0,10,'test','test',brake_interface='Ax')
 assert truncated['total_sample_count']==len(a)-5

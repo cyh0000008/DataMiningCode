@@ -280,44 +280,33 @@ for _powertrain in POWERTRAIN_TYPES:
         }
         if not _is_j6b:
             _standards["绿灯起步舒适性"] = "最大jerk<=2.5m/s3"
-        waveform = (
-            "实际加速度经Z轴自适应双向低通（7→6→5→4Hz）、0.4s稳健二次拟合jerk；连续≥2个完整往返周期，"
-            "每个方向各≥3点越过±0.8；候选>0.5s且≤4s；每周期1s内峰谷差≥0.75m/s²；"
-            "转折两侧0.45s内各变化≥0.30m/s²；"
-            f"正jerk≥{JERK_INTENSITY['min_positive_jerk_peak']:g}、负jerk≤{JERK_INTENSITY['max_negative_jerk_peak']:g}、"
-            f"|jerk|P95≥{JERK_INTENSITY['min_abs_jerk_p95']:g}m/s³；"
-            f"0.12s平滑减0.8s趋势的高通峰值≥{JERK_INTENSITY['min_highpass_accel_peak']:g}、"
-            f"RMS≥{JERK_INTENSITY['min_highpass_accel_rms']:.2f}m/s²；Ax不使用扭矩；"
-            f"Fx另要求驱动/制动扭矩幅值≥{JERK_INTENSITY['min_drive_torque_range']:g}/"
-            f"{JERK_INTENSITY['min_brake_torque_range']:g}Nm，正/负jerk附近±0.18s内"
-            f"驱动/制动扭矩上升速率≥{JERK_INTENSITY['min_drive_rate_peak_near_positive_jerk']:g}/"
-            f"{JERK_INTENSITY['min_brake_rate_peak_near_negative_jerk']:g}Nm/s"
+        from mining_common.jerk_screening import (
+            J6B_OSCILLATION_MAX_SECONDS, J6B_OSCILLATION_MIN_LEG_MPS2,
+            J6B_OSCILLATION_MIN_HIGHPASS_PEAK_MPS2,
         )
-        if _is_j6b:
-            from mining_common.jerk_screening import (
-                J6B_OSCILLATION_MAX_SECONDS, J6B_OSCILLATION_MIN_LEG_MPS2,
-                J6B_OSCILLATION_MIN_HIGHPASS_PEAK_MPS2,
-            )
 
-            waveform = (
-                "实际加速度经Z轴自适应双向低通，0.4秒稳健二次拟合jerk用于辨认方向。"
-                "两条分支任一通过。两者均要求至少2个连续完整周期，每方向至少3点越过±0.8m/s³。"
-                "连续纵向振荡分支要求"
-                f"0.5s<窗口时长≤{J6B_OSCILLATION_MAX_SECONDS:g}s，"
-                f"单程变化≥{J6B_OSCILLATION_MIN_LEG_MPS2:.2f}m/s²。"
-                "旧版加速度分支要求0.5s<窗口时长≤4s，单程变化≥0.30m/s²，"
-                f"正jerk≥{JERK_INTENSITY['min_positive_jerk_peak']:g}、"
-                f"负jerk≤{JERK_INTENSITY['max_negative_jerk_peak']:g}、"
-                f"|jerk|P95≥{JERK_INTENSITY['min_abs_jerk_p95']:g}m/s³。"
-                "旧版分支还要求内部峰谷与前后各0.45秒处的加速度差均≥0.30m/s²，"
-                "超出候选窗口时取窗口边界。两条分支均要求每周期1秒内峰谷差≥0.75m/s²。"
-                f"连续振荡分支高通峰值≥{J6B_OSCILLATION_MIN_HIGHPASS_PEAK_MPS2:.2f}m/s²，"
-                f"旧版分支高通峰值≥{JERK_INTENSITY['min_highpass_accel_peak']:.2f}m/s²，"
-                f"高通RMS≥{JERK_INTENSITY['min_highpass_accel_rms']:g}m/s²。Fx和Ax均以加速度波形判定。"
-            )
-        _standards["刹停顿挫"] = "刹停前最多8s；" + (
-            waveform if _is_j6b else waveform.split("；Ax不使用扭矩")[0] + "；Ax不使用任何扭矩条件"
+        waveform = (
+            "实际加速度经Z轴自适应双向低通，0.4s稳健二次拟合jerk用于辨认方向。"
+            "两条分支任一通过。两者均要求至少2个连续完整周期，每方向至少3点越过±0.8m/s³。"
+            "连续纵向振荡分支要求"
+            f"0.5s<窗口时长≤{J6B_OSCILLATION_MAX_SECONDS:g}s，"
+            f"单程变化≥{J6B_OSCILLATION_MIN_LEG_MPS2:.2f}m/s²。"
+            "旧版加速度分支要求0.5s<窗口时长≤4s，单程变化≥0.30m/s²，"
+            f"正jerk≥{JERK_INTENSITY['min_positive_jerk_peak']:g}、"
+            f"负jerk≤{JERK_INTENSITY['max_negative_jerk_peak']:g}、"
+            f"|jerk|P95≥{JERK_INTENSITY['min_abs_jerk_p95']:g}m/s³。"
+            "旧版分支还要求内部峰谷与前后各0.45秒处的加速度差均≥0.30m/s²，"
+            "超出候选窗口时取窗口边界。两条分支均要求每周期1秒内峰谷差≥0.75m/s²。"
+            f"连续振荡分支高通峰值≥{J6B_OSCILLATION_MIN_HIGHPASS_PEAK_MPS2:.2f}m/s²，"
+            f"旧版分支高通峰值≥{JERK_INTENSITY['min_highpass_accel_peak']:.2f}m/s²，"
+            f"高通RMS≥{JERK_INTENSITY['min_highpass_accel_rms']:g}m/s²。连续振荡分支的Fx和Ax均以加速度波形判定。"
         )
+        _standards["刹停顿挫"] = "刹停前最多8s；" + waveform
+        if not _is_j6b:
+            waveform += (
+                "旧版分支Ax不使用扭矩；Fx要求驱动/制动扭矩幅值≥80/120Nm，"
+                "正/负jerk峰附近±0.18s内驱动/制动扭矩上升速率≥1500/2500Nm/s。"
+            )
         start_window = 3 if not _is_j6b and _is_ice else 1
         _standards.update({
             "顿挫": f"ACC active且无override、车速>0；排除override释放后2s及起步{start_window}s；" + waveform,
