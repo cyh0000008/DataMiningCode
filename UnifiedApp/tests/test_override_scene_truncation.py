@@ -241,6 +241,13 @@ assert rollback(SyntheticSession(lambda a: a >= 0))["scenes"] == []
 
 # Green-light stop-and-go scenes must not archive an unfinished recording when
 # override interrupts it; a scene completed before override remains eligible.
+stop_values = [False] * 5 + [True] * 4 + [False] + [True] * 5 + [False] * 4 + [None] + [False] * 5
+stop_frames = [{"unp_frame_data": {"TrafficLight": {
+    "f_RedLightOn": value, "has_redlight_state": value is not None,
+}}} for value in stop_values]
+assert lonprepro.debounced_traffic_stop_flags(stop_frames) == (
+    [False] * 10 + [True] * 10 + [False] * 5
+)
 from unittest.mock import patch
 traffic_modules = [
     importlib.import_module("metrics.topic.code." + name)
@@ -252,11 +259,11 @@ traffic_modules = [
         "traffic_light_stop2go_time",
     )
 ]
-def traffic_frames(override_at, reach_completion=False):
+def traffic_frames(override_at, reach_completion=False, red_frames=5):
     data = []
-    for i in range(15):
-        red = i == 0
-        speed = float(max(0, i - 1)) if reach_completion else float(max(0, i - 1)) * .3
+    for i in range(-4, 15):
+        red = -red_frames < i <= 0
+        speed = float(max(0, i - 1)) * (.92 if reach_completion else .3)
         data.append({
             "unp_timestamp_ms": i * 100.,
             "unp_frame_data": {
@@ -278,6 +285,19 @@ for module in traffic_modules:
         side_effect=lambda frame: frame["meta"]["sensor_timestamp_us"] / 1000.,
     ):
         assert module._find_risk_segments(traffic_frames(13)) == [], module.__name__
+        assert not module._find_risk_segments(traffic_frames(13, True, red_frames=4))
+        missing = traffic_frames(13, True)
+        missing[3]["unp_frame_data"]["TrafficLight"]["has_redlight_state"] = False
+        assert not module._find_risk_segments(missing)
+        early = traffic_frames(None, True)
+        for frame in early:
+            frame["unp_frame_data"]["TrafficLight"]["f_RedLightOn"] = frame["unp_timestamp_ms"] < 800
+        # Include five False samples and confirm the release is backdated.
+        early_scenes = module._find_risk_segments(early)
+        assert len(early_scenes) == 1, module.__name__
+        assert early_scenes[0][0]["_traffic_launch"] == {
+            "move_ms": 200., "release_ms": 800., "end_ms": 1200.,
+        }
         completed = module._find_risk_segments(traffic_frames(13, reach_completion=True))
         assert len(completed) == 1 and all(
             not lonprepro.is_driver_override(frame["matched_chassis"])

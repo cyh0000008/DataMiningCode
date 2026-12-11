@@ -22,6 +22,34 @@ def _configure_console_encoding():
 
 _configure_console_encoding()
 
+def debounced_traffic_stop_flags(frames: List[Dict]) -> List[Optional[bool]]:
+    """Confirm either stop state after five consecutive valid UNP frames."""
+    flags = []
+    confirmed = None
+    candidate = None
+    consecutive = 0
+    for frame in frames:
+        traffic = (frame.get("unp_frame_data") or {}).get("TrafficLight") or {}
+        value = traffic.get("f_RedLightOn")
+        flags.append(confirmed)
+        if not traffic.get("has_redlight_state", True) or type(value) is not bool:
+            candidate = None
+            consecutive = 0
+            continue
+        if value is confirmed:
+            candidate = None
+            consecutive = 0
+            continue
+        consecutive = consecutive + 1 if value is candidate else 1
+        candidate = value
+        if consecutive == 5:
+            confirmed = value
+            flags[-5:] = [confirmed] * 5
+            candidate = None
+            consecutive = 0
+    return flags
+
+
 def is_non_straight_driving_scene(unp_frame_data: Dict) -> bool:
     """Use the non-straight exclusion only when its source signals exist."""
     non_straight_info = unp_frame_data.get("non_straight_driving_info", {})

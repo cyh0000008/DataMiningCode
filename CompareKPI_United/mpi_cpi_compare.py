@@ -1626,12 +1626,23 @@ def apply_metric_standards(
             r"^(?:PHEV/BEV|PHEV|BEV|EREV|ICE)\s*[:：]\s*", "", standard
         )
         metric_name = normalize(ws.cell(row, 2).value)
+        if report_profile == "MMT" and metric_name.startswith("绿灯起步"):
+            cell = ws.cell(row, 4)
+            previous = cell.comment.text + "\n" if cell.comment else ""
+            cell.comment = Comment(
+                previous + "规划停车标志经双向5帧防抖，确认后的下降沿回溯至首个False帧。"
+                "允许下降沿前5秒内实际起步。响应按实际起步减解除停车时刻计算，"
+                "加速度和jerk从实际起步开始统计。",
+                "DataMining",
+            )
         if metric_name in {
             "起步最大jerk", "弯道限速减速舒适性", "坡道控速舒适性", "跟车刹停舒适性",
             "跟车起步舒适性", "红灯刹停舒适性", "绿灯起步舒适性",
         }:
-            ws.cell(row, 4).comment = Comment(
-                "同一方向的 jerk 连续超过该方向阈值至少 0.1 秒才计入 Bad Case。"
+            cell = ws.cell(row, 4)
+            previous = cell.comment.text + "\n" if cell.comment else ""
+            cell.comment = Comment(
+                previous + "同一方向的 jerk 连续超过该方向阈值至少 0.1 秒才计入 Bad Case。"
                 "事件取合格超限区间内最严重的 jerk 及其时刻。",
                 "DataMining",
             )

@@ -98,8 +98,8 @@ for curve, names in (
 
 def light_frames(green, target_at=None, distance=30., ttc=9., complete=False):
     data = []
-    for i in range(16):
-        red = i == 0 if green else True
+    for i in range(-4 if green else 0, 16):
+        red = i <= 0 if green else True
         stationary = i < 2 if green else i == 15
         data.append({
             "unp_timestamp_ms": i * 100.,
@@ -114,7 +114,7 @@ def light_frames(green, target_at=None, distance=30., ttc=9., complete=False):
             "matched_chassis": {
                 "stationary": stationary,
                 "vehicle_speed_average": (
-                    float(max(0, i - 1)) * (1. if complete else .3) if green
+                    float(max(0, i - 1)) * (.92 if complete else .3) if green
                     else (0. if stationary else 5.)
                 ),
                 "accleration_on_wheel": 1.,

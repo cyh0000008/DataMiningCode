@@ -1,3 +1,4 @@
+from metrics.topic.code._traffic_light_launch import find_launches, launch_annotation
 from acceleration_smoothing import smooth_samples
 import os
 import re
@@ -92,6 +93,7 @@ def _core_process(comprehensive_frames: List[Dict]) -> Tuple[bool, List[str], Di
 
     # 计算每一个片段的最大加速度
     for idx, segment in enumerate(risk_segments):
+        time_info_list.append(launch_annotation(segment))
         if not segment:
             acceleration_max_list.append(f"片段{idx+1}：无有效数据")
             continue
@@ -100,8 +102,8 @@ def _core_process(comprehensive_frames: List[Dict]) -> Tuple[bool, List[str], Di
         first_unp_para = segment[0].get("unp_frame_data", {})
         last_unp_para = segment[-1].get("unp_frame_data", {})
         # 修正：字典取值加兜底，避免KeyError 【关键】
-        start_base_time_ms = lonprepro._get_unp_fusion_meta_time(first_unp_para)
-        end_base_time_ms = lonprepro._get_unp_fusion_meta_time(last_unp_para)
+        start_base_time_ms = segment[0]["_traffic_launch"]["move_ms"]
+        end_base_time_ms = segment[0]["_traffic_launch"]["end_ms"]
         
         # 计算当前片段内的最大加速度
         max_acceleration, acc_data_count, peak_time = _extract_acceleration_from_chassis(
@@ -185,98 +187,9 @@ def _extract_acceleration_from_chassis(
 
 
 def _find_risk_segments(comprehensive_frames: List[Dict]) -> List[List[Dict]]:
-    """
-    识别绿灯起步风险段落：找到stop_flag从True→False的节点，追踪车速变化
-    :return: 风险段落列表（每个元素是连续的unp段落）
-    """
-    risk_segments = []
-    current_segment = []
-    C_min_risk_segment_length = 10  # 有效风险段最小帧数
-    C_max_velocity_upper_limit = 10.0  # 车速上限阈值
-    f_redlight_prev = None
-    f_stop_dis_prev = None
-    is_recording = False
-    current_max_velocity = 0.0
-    velocity_history = []
-    
-    prev_unp_para = None
-    for unp_para in comprehensive_frames:
-        unp_frame_data = unp_para.get("unp_frame_data", {})
-        base_time_ms = lonprepro._get_unp_fusion_meta_time(unp_frame_data)
-        if base_time_ms is None:
-            continue
-        # 匹配融合和底盘数据
-        matched_fusion = unp_para.get("matched_fusion", {})
-        matched_chassis = unp_para.get("matched_chassis", {})
-        if not matched_fusion or not matched_chassis:
-            continue
-        # 提取核心参数
-        velocity_value = matched_chassis.get("vehicle_speed_average", 0.0)
-        f_stationary = matched_chassis.get("stationary", False)
-        f_np_on = lonprepro.is_acc_controlling(unp_para)
-
-        is_non_straight_driving = _is_non_straight_driving_scene(unp_frame_data)
-        is_set_speed_stable = _is_set_speed_stable(unp_para, prev_unp_para)
-        f_redlight = unp_frame_data.get("TrafficLight", {}).get("f_RedLightOn", False)
-        f_stop_dis = unp_frame_data.get("TrafficLight", {}).get("stop_distance", 1000.0)
-        front_clear = lonprepro.is_front_clear(matched_fusion)
-
-        # 判定绿灯起步触发条件
-        is_traffic_light_stop2go = (
-            f_redlight_prev is True and
-            f_redlight is False and
-            (f_np_on is True and not is_non_straight_driving and is_set_speed_stable) and
-            f_stationary is True and
-            f_stop_dis_prev < 5.0 and
-            front_clear
-        )
-
-        # 场景1：触发绿灯起步，开始记录
-        if is_traffic_light_stop2go and not is_recording and _is_primary_sequence_frame(unp_para):
-            is_recording = True
-            current_segment.append(unp_para)
-            current_max_velocity = velocity_value if velocity_value is not None else 0.0
-            velocity_history = [current_max_velocity]
-            print(f"📌{base_time_ms:.0f}ms 触发绿灯起步，开启记录（初始车速：{current_max_velocity:.2f}m/s）")
-        # 场景2：正在记录，持续缓存
-        elif is_recording and (not f_np_on or not front_clear):
-            is_recording = False
-            current_segment = []
-            current_max_velocity = 0.0
-            velocity_history = []
-        elif is_recording and is_set_speed_stable:
-            if velocity_value is not None:
-                velocity_history.append(velocity_value)
-                current_max_velocity = max(current_max_velocity, velocity_value)
-            current_segment.append(unp_para)
-            # 判定停止记录条件：车速到上限 或 连续3帧下降
-            is_velocity_drop = len(velocity_history) >= 3 and velocity_history[-1] < velocity_history[-2] < velocity_history[-3]
-            reach_upper_limit = current_max_velocity >= C_max_velocity_upper_limit
-            if reach_upper_limit or is_velocity_drop:
-                # 有效片段才归档
-                if len(current_segment) > C_min_risk_segment_length:
-                    risk_segments.append(current_segment.copy())
-                    print(f"✅ 归档绿灯起步片段（帧数：{len(current_segment)}，最大车速：{current_max_velocity:.2f}m/s）")
-                # 重置状态
-                is_recording = False
-                current_segment = []
-                current_max_velocity = 0.0
-                velocity_history = []
-        # 场景3：未触发，清空无效缓存
-        else:
-            current_segment = []
-            velocity_history = []
-
-        prev_unp_para = unp_para
-
-        # 更新上一帧状态
-        f_redlight_prev = f_redlight
-        f_stop_dis_prev = f_stop_dis
-
-    # 处理末尾未完成的记录
-    if is_recording and len(current_segment) > C_min_risk_segment_length:
-        risk_segments.append(current_segment)
-        print(f"⚠️  数据结束，归档未完成的绿灯起步片段（帧数：{len(current_segment)}）")
-
-    print(f"————————————共找到 {len(risk_segments)} 个完整的绿灯起步场景————————————")
-    return risk_segments
+    return find_launches(
+        comprehensive_frames,
+        straight=lambda unp: not _is_non_straight_driving_scene(unp),
+        stable=_is_set_speed_stable,
+        primary=_is_primary_sequence_frame,
+    )

@@ -143,6 +143,36 @@ def topic_series(frames: list[dict], origin: float, metric_module=None) -> tuple
     ]
     series = []
     missing = []
+    if metric_module is not None and Path(metric_module.__file__).stem.startswith("traffic_light_stop2go_"):
+        from longitudinal_preprocessor import debounced_traffic_stop_flags
+
+        traffic = [(frame.get("unp_frame_data") or {}).get("TrafficLight") or {} for frame in frames]
+        axis = np.asarray([numeric(frame.get("unp_timestamp_ms")) for frame in frames]) / 1000 - origin
+        series.extend([
+            PlotSeries("stop_flag (raw)", "state", axis, np.asarray([
+                numeric(item.get("f_RedLightOn")) if item.get("has_redlight_state", True) else np.nan
+                for item in traffic
+            ]), "Traffic stop state"),
+            PlotSeries("stop_flag (debounced)", "state", axis,
+                       np.asarray([numeric(value) for value in debounced_traffic_stop_flags(frames)]),
+                       "Traffic stop state"),
+            PlotSeries("Stop-line distance", "m", axis,
+                       np.asarray([numeric(item.get("stop_distance")) if item.get("has_stop_distance", True)
+                                   else np.nan for item in traffic])),
+            PlotSeries("Stationary", "state", axis, np.asarray([
+                numeric((frame.get("matched_chassis") or {}).get("stationary")) for frame in frames
+            ])),
+        ])
+        wheel = {
+            numeric(chassis.get("timestamp_ms")): numeric(chassis.get("accleration_on_wheel"))
+            for frame in frames if (chassis := frame.get("matched_chassis"))
+            and np.isfinite(numeric(chassis.get("timestamp_ms")))
+        }
+        wheel_ms = np.asarray(sorted(wheel), dtype=float)
+        if wheel_ms.size:
+            values = np.asarray([wheel[stamp] for stamp in wheel_ms])
+            series.insert(0, PlotSeries("Wheel jerk (0.3s)", "m/s3", wheel_ms / 1000 - origin,
+                                       jerk_from_acceleration(wheel_ms / 1000, values)))
     if metric_module is not None and hasattr(metric_module, "smooth_samples"):
         from acceleration_smoothing import plot_curves
 
@@ -314,14 +344,22 @@ def problem_annotations(detail: str, pipeline: str, origin: float, plot_range=No
               "min_vel_time_ms", "max_vel_time_ms", "ego_car_start_time_ms", "stop_ms")
     points = [float(value) / 1000.0 - origin for value in
               re.findall(rf"\[BadPoint\s+time_ms={number}\]", detail)]
+    launch_spans = []
     for entry in re.findall(r"\[([^\[\]]+)\]", detail):
+        if entry.startswith("GreenLaunch "):
+            stamps = dict(re.findall(rf"\b(move_ms|release_ms|end_ms)={number}", entry))
+            if {"move_ms", "release_ms", "end_ms"} <= stamps.keys():
+                move, release, end = (float(stamps[key]) / 1000 - origin
+                                      for key in ("move_ms", "release_ms", "end_ms"))
+                launch_spans.append((move, end))
+                points.extend((move, release, end))
         if entry.startswith("跟停双口径 "):
             points.extend(float(value) - origin for value in re.findall(
                 rf"\b(?:risk_time_s|brake_time_s|peak_time_s)={number}", entry))
         if "Dangerous!" in entry or entry.startswith("刹停顿挫 "):
             points.extend(float(value) / 1000.0 - origin for value in
                           re.findall(rf"\b(?:{'|'.join(fields)})\s*[:=]\s*{number}", entry))
-    return [], sorted(set(points))
+    return launch_spans, sorted(set(points))
 
 
 def plot_font() -> ImageFont.ImageFont:
