@@ -698,7 +698,7 @@ def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray) -> List
     if frame.has("plot_raw_acceleration"):
         for line in acc_lines:
             if line.label == "纵向加速度":
-                line.label = "纵向加速度（7→6→5→4 Hz + 0.2s融合）"
+                line.label = "纵向加速度（7→6→5→4 Hz）"
     if acc_lines:
         panels.append(PlotPanel("纵向加速度", "m/s2", acc_lines))
     vertical_lines = signal_lines(frame, mask, [
@@ -720,7 +720,7 @@ def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray) -> List
     if frame.has("acceleration"):
         jerk = jerk_from_acceleration(t, acceleration)
         panels.append(PlotPanel(
-            "持续 jerk（0.3s多点拟合）", "m/s3",
+            "持续 jerk（0.4s稳健二次拟合）", "m/s3",
             [PlotLine("jerk", jerk[mask], (111, 66, 193))],
         ))
 
@@ -803,7 +803,7 @@ def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray) -> List
 
     common_panels = list(panels)
     extra_titles = {"前车 / Cut-in：TTC", "前车 / Cut-in：目标ID", "前车 / Cut-in：有效状态",
-                    "持续 jerk（0.3s多点拟合）"}
+                    "持续 jerk（0.4s稳健二次拟合）"}
     panels = [panel for panel in panels if panel.title not in extra_titles]
     common_count = len(panels)
     panels.extend(panel for panel in common_panels if panel.title in extra_titles)

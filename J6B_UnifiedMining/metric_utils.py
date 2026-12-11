@@ -12,7 +12,7 @@ from signal_preprocessor import SignalFrame
 
 
 JERK_SMOOTHING_WINDOW_S = 0.3
-JERK_REGRESSION_WINDOW_S = 0.3
+JERK_REGRESSION_WINDOW_S = 0.4
 KPH_PER_MPS = 3.6
 FOLLOW_STOP_FRONT_STOP_SPEED_MPS = 0.2
 STOP2GO_START_TARGET_SPEED_MPS = 3.33
@@ -420,8 +420,9 @@ def time_window_linear_slope(t: np.ndarray, values: np.ndarray, window_s: float)
 
 
 def jerk_from_acceleration(t: np.ndarray, acceleration: np.ndarray) -> np.ndarray:
-    smoothed_acceleration = acceleration
-    return time_window_linear_slope(t, smoothed_acceleration, JERK_REGRESSION_WINDOW_S)
+    from mining_common.jerk_fit import robust_quadratic_jerk
+
+    return robust_quadratic_jerk(t, acceleration, JERK_REGRESSION_WINDOW_S)
 
 
 def jerkiness_events(frame: SignalFrame, valid: np.ndarray, accel: np.ndarray) -> List[MetricEvent]:

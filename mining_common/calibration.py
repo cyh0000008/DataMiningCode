@@ -132,7 +132,7 @@ STOP_JERK = {
     "min_control_samples": 20,
     "unp_required_ratio": 0.95,
     "smooth_window_s": 0.30,
-    "jerk_fit_window_s": 0.30,
+    "jerk_fit_window_s": 0.40,
     "error_threshold_mps2": 0.35,
     "residual_display_window_s": 1.20,
     "actual_swing_window_s": 1.0,

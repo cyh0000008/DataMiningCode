@@ -6,6 +6,7 @@ from mining_common.calibration import JERK_INTENSITY as PARAMETERS
 
 J6B_OSCILLATION_MAX_SECONDS = 1.5
 J6B_OSCILLATION_MIN_LEG_MPS2 = 0.50
+J6B_OSCILLATION_MIN_HIGHPASS_PEAK_MPS2 = 0.30
 
 
 def j6b_jerk_events(times, acceleration, valid, *, thresholds=None):
@@ -33,6 +34,8 @@ def repeated_jerk_events(times, acceleration, valid, *, interface="Ax", drive=No
     max_duration = J6B_OSCILLATION_MAX_SECONDS if j6b_oscillation else 4.0
     min_leg = J6B_OSCILLATION_MIN_LEG_MPS2 if j6b_oscillation else .30
     p = {**PARAMETERS, **(thresholds or {})}
+    min_highpass_peak = (J6B_OSCILLATION_MIN_HIGHPASS_PEAK_MPS2
+                         if j6b_oscillation else p["min_highpass_accel_peak"])
     t, a, valid = np.asarray(times, float), np.asarray(acceleration, float), np.asarray(valid, bool)
     if not (t.shape == a.shape == valid.shape):
         raise ValueError("Jerk inputs must have matching shapes")
@@ -70,7 +73,20 @@ def repeated_jerk_events(times, acceleration, valid, *, interface="Ax", drive=No
             lo = phases[index-1][1] if index else 0
             hi = phases[index+4][0] if index+4 < len(phases) else len(x)-1
             left = lo + int(np.argmin(first[2] * smooth[lo:first[0]+1]))
-            right = last[1] + int(np.argmax(last[2] * smooth[last[1]:hi+1]))
+            if j6b_oscillation:
+                limit = np.searchsorted(x, x[left] + max_duration + 1e-9, side="right") - 1
+                # Prefer the first peak supported by three samples on its far side.
+                # Those samples confirm the turn and are outside the event itself.
+                signed = last[2] * smooth
+                last_candidate = min(hi, limit, len(x) - 4)
+                right = next((
+                    k for k in range(last[1], last_candidate + 1)
+                    if signed[k] >= signed[k - 1] and np.all(signed[k + 1:k + 4] < signed[k])
+                ), None)
+                if right is None:
+                    continue
+            else:
+                right = last[1] + int(np.argmax(last[2] * smooth[last[1]:hi+1]))
             turns = [u[1] + int(np.argmax(u[2]*smooth[u[1]:v[0]+1])) for u,v in zip(block,block[1:])]
             vertices = [left, *turns, right]
             duration = x[right] - x[left]
@@ -104,7 +120,7 @@ def repeated_jerk_events(times, acceleration, valid, *, interface="Ax", drive=No
                 strength['negative_jerk_peak'] > p['max_negative_jerk_peak'] or
                 strength['abs_jerk_p95'] < p['min_abs_jerk_p95']):
                 continue
-            if (strength['highpass_acc_peak'] < p['min_highpass_accel_peak'] or
+            if (strength['highpass_acc_peak'] < min_highpass_peak or
                 strength['highpass_acc_rms'] < p['min_highpass_accel_rms']):
                 continue
             if interface == "Fx":

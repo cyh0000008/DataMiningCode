@@ -119,17 +119,10 @@ def detect_stop_times(chassis: list[ChassisSample]) -> list[float]:
     return result
 
 def fitted_jerk(times, acceleration):
-    half = DEFAULTS["jerk_fit_window_s"] / 2
-    left = np.searchsorted(times, times - half - 1e-9)
-    right = np.searchsorted(times, times + half + 1e-9, side="right")
-    jerk = np.full(len(times), np.nan)
-    for index, (lo, hi) in enumerate(zip(left, right)):
-        window = times[lo:hi]
-        if len(window) < 3 or window[-1] - window[0] < half - 1e-9:
-            continue
-        centered = window - window.mean()
-        jerk[index] = np.dot(centered, acceleration[lo:hi]) / np.dot(centered, centered)
-    return jerk
+    from mining_common.jerk_fit import robust_quadratic_jerk
+
+    return robust_quadratic_jerk(times, acceleration, DEFAULTS["jerk_fit_window_s"])
+
 
 def oscillation_windows(times, acceleration, jerk, *, local_turn=True):
     """Yield supported short oscillations on one acceleration signal."""

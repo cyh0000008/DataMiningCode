@@ -26,7 +26,7 @@ from metric_utils import (
     jerk_from_acceleration, time_window_linear_slope, time_window_moving_average,
 )
 
-assert JERK_SMOOTHING_WINDOW_S == JERK_REGRESSION_WINDOW_S == 0.3
+assert JERK_REGRESSION_WINDOW_S == 0.4
 rng = np.random.default_rng(42)
 t = np.cumsum(rng.uniform(0.005, 0.015, 12000))
 values = -0.7 * t + np.sin(t) + rng.normal(0, 0.02, t.size)
@@ -62,7 +62,10 @@ values = np.where(t >= 2.15, 0.02, 0.0)
 smoothed = time_window_moving_average(t, values, 0.3)
 adjacent_peak = np.max(np.abs(np.diff(smoothed) / np.diff(t)))
 jerk = jerk_from_acceleration(t, values)
-np.testing.assert_allclose(jerk, time_window_linear_slope(t, values, 0.3))
+from mining_common.jerk_fit import robust_quadratic_jerk
+np.testing.assert_allclose(jerk, robust_quadratic_jerk(t, values, 0.4))
+poly = 1 + 2*t - 3*t**2
+np.testing.assert_allclose(robust_quadratic_jerk(t, poly), 2 - 6*t, atol=1e-8)
 assert adjacent_peak > np.nanmax(np.abs(jerk)) * 100
 
 for t in (np.array([]), np.array([0.]), np.array([0., 0.1]),

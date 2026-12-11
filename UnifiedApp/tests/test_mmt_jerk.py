@@ -129,7 +129,7 @@ for name, function in (
         calculate.assert_called_once()
         np.testing.assert_allclose(calculate.call_args.args[0], t)
         np.testing.assert_allclose(calculate.call_args.args[1], a)
-    assert result["parameters"]["jerk_regression_window_s"] == 0.3
+    assert result["parameters"]["jerk_regression_window_s"] == 0.4
     assert result["parameters"]["acceleration_filter"] == "adaptive_butterworth_7_6_5_4_hz"
 
 # Read actual CAN-format H5 through FolderSession, not only a stubbed session.
@@ -164,7 +164,7 @@ with tempfile.TemporaryDirectory() as folder:
     real_session.brake_interface = 'Ax'
     for module, (_, function) in zip(modules, routes):
         result = getattr(module, function)(real_session)
-        assert result["parameters"]["jerk_regression_window_s"] == 0.3
+        assert result["parameters"]["jerk_regression_window_s"] == 0.4
 
 # The deleted Topic variants must not return via module discovery.
 for name in ("acc_jerkiness", "acc_heavy_braking_count"):

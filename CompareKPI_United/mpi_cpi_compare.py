@@ -182,7 +182,7 @@ PROFILE_SIGNAL_MAP_OVERRIDES: dict[str, dict[str, tuple[str, str, str]]] = {
 
 METRIC_STANDARDS: dict[str, str] = {
     "制动跳变导致的实车加速度抖动": "ACC active且无override；AutoBrake 2→1→2，中间态≤0.10s，随后1s加速度极差>2.0m/s²",
-    "刹停顿挫": "刹停前最多8s；实际加速度经Z轴自适应双向低通（7→6→5→4Hz）及0.3s拟合jerk；稳定换向各≥3点且|jerk|>0.8；候选>0.5~4s；1s内峰谷差≥0.75m/s²；转折两侧0.45s内各变化≥0.30m/s²",
+    "刹停顿挫": "刹停前最多8s；实际加速度经Z轴自适应双向低通（7→6→5→4Hz）及0.4s稳健二次拟合jerk；稳定换向各≥3点且|jerk|>0.8；候选>0.5~4s；1s内峰谷差≥0.75m/s²；转折两侧0.45s内各变化≥0.30m/s²",
     "起步最大加速度": "1.0~3.0m/s2",
     "起步最大jerk": "<=3.5m/s3",
     "初段建立时间": "达到3.33m/s所需时间：1.0~3.5s",
@@ -281,7 +281,7 @@ for _powertrain in POWERTRAIN_TYPES:
         if not _is_j6b:
             _standards["绿灯起步舒适性"] = "最大jerk<=2.5m/s3"
         waveform = (
-            "实际加速度经Z轴自适应双向低通（7→6→5→4Hz）、0.3s拟合jerk；连续≥2个完整往返周期，"
+            "实际加速度经Z轴自适应双向低通（7→6→5→4Hz）、0.4s稳健二次拟合jerk；连续≥2个完整往返周期，"
             "每个方向各≥3点越过±0.8；候选>0.5s且≤4s；每周期1s内峰谷差≥0.75m/s²；"
             "转折两侧0.45s内各变化≥0.30m/s²；"
             f"正jerk≥{JERK_INTENSITY['min_positive_jerk_peak']:g}、负jerk≤{JERK_INTENSITY['max_negative_jerk_peak']:g}、"
@@ -294,10 +294,13 @@ for _powertrain in POWERTRAIN_TYPES:
             f"{JERK_INTENSITY['min_brake_rate_peak_near_negative_jerk']:g}Nm/s"
         )
         if _is_j6b:
-            from mining_common.jerk_screening import J6B_OSCILLATION_MAX_SECONDS, J6B_OSCILLATION_MIN_LEG_MPS2
+            from mining_common.jerk_screening import (
+                J6B_OSCILLATION_MAX_SECONDS, J6B_OSCILLATION_MIN_LEG_MPS2,
+                J6B_OSCILLATION_MIN_HIGHPASS_PEAK_MPS2,
+            )
 
             waveform = (
-                "实际加速度经Z轴自适应双向低通，0.3秒拟合jerk用于辨认方向。"
+                "实际加速度经Z轴自适应双向低通，0.4秒稳健二次拟合jerk用于辨认方向。"
                 "两条分支任一通过。两者均要求至少2个连续完整周期，每方向至少3点越过±0.8m/s³。"
                 "连续纵向振荡分支要求"
                 f"0.5s<窗口时长≤{J6B_OSCILLATION_MAX_SECONDS:g}s，"
@@ -308,7 +311,8 @@ for _powertrain in POWERTRAIN_TYPES:
                 f"|jerk|P95≥{JERK_INTENSITY['min_abs_jerk_p95']:g}m/s³。"
                 "旧版分支还要求内部峰谷与前后各0.45秒处的加速度差均≥0.30m/s²，"
                 "超出候选窗口时取窗口边界。两条分支均要求每周期1秒内峰谷差≥0.75m/s²。"
-                f"高通峰值≥{JERK_INTENSITY['min_highpass_accel_peak']:g}m/s²，"
+                f"连续振荡分支高通峰值≥{J6B_OSCILLATION_MIN_HIGHPASS_PEAK_MPS2:.2f}m/s²，"
+                f"旧版分支高通峰值≥{JERK_INTENSITY['min_highpass_accel_peak']:.2f}m/s²，"
                 f"高通RMS≥{JERK_INTENSITY['min_highpass_accel_rms']:g}m/s²。Fx和Ax均以加速度波形判定。"
             )
         _standards["刹停顿挫"] = "刹停前最多8s；" + (
@@ -2068,8 +2072,7 @@ def build_report(
     ws["D5"].comment = Comment(
         text=(
             f"本报告选择的动力形式：{powertrain_type}。筛选标准列按该动力形式展示。"
-            "纵向加速度使用 Z 轴自适应双向低通（7→6→5→4 Hz），再融合 0.2 秒居中滑窗。"
-            "Z 轴激励从 0 增至 1.5 m/s² 时，自适应低通权重从 5% 线性升至 65%。"
+            "纵向加速度使用 Z 轴自适应双向低通（7→6→5→4 Hz）。"
             "模板按动力形式分列时使用所选类型的标准，不同动力形式的阈值可能不同。"
         ),
         author="MPI/CPI 对比工具",

@@ -95,16 +95,4 @@ def filter_longitudinal(times_s, acceleration, vertical_times_s=(), vertical_mps
         fraction = frequencies - lower
         index = np.arange(span.size)
         result[span] = bank[lower - int(MIN_HZ), index] * (1 - fraction) + bank[lower - int(MIN_HZ) + 1, index] * fraction
-    for span in np.split(np.arange(times.size), cuts):
-        if span.size < 3 or not valid[span].all():
-            continue
-        t = times[span]
-        a = result[span]
-        left = np.searchsorted(t, t - 0.10)
-        right = np.searchsorted(t, t + 0.10, side="right")
-        sums = np.r_[0.0, np.cumsum(a)]
-        average = (sums[right] - sums[left]) / (right - left)
-        # As vertical excitation increases, rely more on the adaptive low-pass output.
-        sliding_mean_weight = 0.95 - 0.60 * excitation[span] / SATURATION_MPS2
-        result[span] = a + (average - a) * sliding_mean_weight
     return result

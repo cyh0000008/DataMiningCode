@@ -7,7 +7,7 @@ import numpy as np
 
 
 JERK_SMOOTHING_WINDOW_S = 0.3
-JERK_REGRESSION_WINDOW_S = 0.3
+JERK_REGRESSION_WINDOW_S = 0.4
 JERK_PARAMETERS = {
     "jerk_method": "centered_window_linear_regression",
     "acceleration_filter": "adaptive_butterworth_7_6_5_4_hz",
@@ -93,8 +93,9 @@ def time_window_linear_slope(t: np.ndarray, values: np.ndarray, window_s: float)
 
 
 def jerk_from_acceleration(t: np.ndarray, acceleration: np.ndarray) -> np.ndarray:
-    smoothed_acceleration = acceleration
-    return time_window_linear_slope(t, smoothed_acceleration, JERK_REGRESSION_WINDOW_S)
+    from mining_common.jerk_fit import robust_quadratic_jerk
+
+    return robust_quadratic_jerk(t, acceleration, JERK_REGRESSION_WINDOW_S)
 
 
 def sustained_jerk(
@@ -142,7 +143,7 @@ def jerk_extreme_with_time(
     if not finite.size:
         warnings.warn(
             "Insufficient temporal support for MMT jerk: "
-            "need 3 finite samples spanning at least 0.15 s in a 0.3 s fit window",
+            "need 4 finite samples spanning at least 0.20 s in a 0.4 s fit window",
             UserWarning, stacklevel=2,
         )
         return None

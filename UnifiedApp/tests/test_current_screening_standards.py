@@ -100,7 +100,7 @@ class CurrentScreeningStandardsTests(unittest.TestCase):
                             self.assertIn("负jerk≤-4", text)
                             self.assertIn("|jerk|P95≥3.5", text)
                             continue
-                        self.assertIn("0.3s", text)
+                        self.assertIn("0.4s", text)
                         self.assertIn("0.75", text)
                         self.assertIn("连续≥2个完整往返周期", text)
                         self.assertIn("正jerk≥9", text)
