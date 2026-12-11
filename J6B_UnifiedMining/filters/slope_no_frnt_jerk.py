@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import List
 
-from metric_utils import BaseMetric, MetricEvent, MetricResult, event_from_segment, find_scene_segments, measure_segment, result_from_events, severity_outside, within_bounds
+from metric_utils import BaseMetric, MetricEvent, MetricResult, event_from_segment, find_scene_segments, measure_segment, measure_comfort_violation, result_from_events, severity_outside, within_bounds
 from signal_preprocessor import SignalFrame
 
 
@@ -41,8 +41,10 @@ class SlopeNoFrntJerkMetric(BaseMetric):
             if self.measure == "curvature_min_speed":
                 lower = extra.get("lower_bound")
                 upper = extra.get("upper_bound")
-            if within_bounds(value, lower, upper):
+            value, value_time = measure_comfort_violation(frame, seg, -upper, upper)
+            if value is None:
                 continue
+            value = abs(value)
             severity = severity_outside(value, lower, upper, self.severity_base)
             extra = dict(extra)
             extra.update(screening_measure=self.measure, screening_value=value, screening_lower=lower, screening_upper=upper)

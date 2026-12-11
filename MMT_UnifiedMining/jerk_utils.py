@@ -120,10 +120,13 @@ def sustained_jerk(
 def jerk_extreme_with_time(
     acc_with_time: Iterable[Tuple[Optional[float], Optional[float]]],
     mode: str,
+    *,
+    lower: float | None = None,
+    upper: float | None = None,
 ) -> Optional[Tuple[float, float]]:
     """Adapt Topic CPI input/output in milliseconds, retaining the last duplicate."""
-    if mode not in {"min", "max"}:
-        raise ValueError("Jerk extreme mode must be min or max")
+    if mode not in {"min", "max", "abs"}:
+        raise ValueError("Jerk extreme mode must be min, max or abs")
     points = {}
     for acceleration, timestamp_ms in acc_with_time:
         if acceleration is None or timestamp_ms is None:
@@ -143,6 +146,13 @@ def jerk_extreme_with_time(
             UserWarning, stacklevel=2,
         )
         return None
+    if lower is not None or upper is not None:
+        from mining_common.comfort_jerk import comfort_violation_mask
+
+        finite = np.flatnonzero(comfort_violation_mask(times_ms / 1000.0, jerk, lower, upper))
+        if not finite.size:
+            return None
+    scores = np.abs(jerk[finite]) if mode == "abs" else jerk[finite]
     choose = np.argmin if mode == "min" else np.argmax
-    index = int(finite[choose(jerk[finite])])
+    index = int(finite[choose(scores)])
     return float(jerk[index]), float(times_ms[index])

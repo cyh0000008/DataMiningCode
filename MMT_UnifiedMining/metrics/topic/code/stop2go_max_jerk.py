@@ -93,7 +93,7 @@ def _core_process(comprehensive_frames: List[Dict]) -> Tuple[bool, List[str], Di
 
     for i,segment in enumerate(risk_segments):
         print(f"处理第 {i+1} 个风险段落（含 {len(segment)} 个unp段落）")
-        result_values = _calc_segment_max_jerk(segment)
+        result_values = _calc_segment_max_jerk(segment, max_jerk_threshold)
         if result_values:
             if _check_max_jerk_valid(result_values, max_jerk_threshold) is not True:
                 case_statistics["Bad Case"] += 1
@@ -325,7 +325,7 @@ def _find_risk_segments(
     print(f"————————————找到 {len(risk_segments)} 个符合条件的静止起步段落—————————————")
     return risk_segments
 
-def _calc_segment_max_jerk(segment: List[Dict]) -> Optional[Dict]:
+def _calc_segment_max_jerk(segment: List[Dict], max_jerk_threshold: float) -> Optional[Dict]:
     """
     新功能：计算segment中最大jerk（jerk由acc计算，acc = accleration_on_wheel + slope_acc）
     直接内联calculate_min_smoothed_jerk_with_time逻辑并修改为计算最大jerk
@@ -397,7 +397,7 @@ def _calc_segment_max_jerk(segment: List[Dict]) -> Optional[Dict]:
     # ========== 步骤7：直接内联jerk计算逻辑（原calculate_min_smoothed_jerk_with_time） ==========
     # 构造acc_with_time列表（仅取acc和chassis_time）
     acc_with_time = [(item["acc"], item["chassis_time"]) for item in valid_data]
-    max_jerk_item = calculate_max_smoothed_jerk_with_time(acc_with_time)
+    max_jerk_item = jerk_extreme_with_time(acc_with_time, "max", upper=max_jerk_threshold)
 
     # 防护：max_jerk_item为None的情况
     if max_jerk_item is None or not isinstance(max_jerk_item, tuple) or len(max_jerk_item) < 2:

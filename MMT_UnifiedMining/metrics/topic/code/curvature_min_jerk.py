@@ -477,7 +477,7 @@ def _calc_segment_curv_jerk(segment: List[Dict]) -> Optional[Dict]:
     valid_traceback_frames = [speed_valid_frames[idx] for idx in valid_traceback_indices]
 
     acc_with_time = [(frame["deceleration"], frame["chassis_time"]) for frame in valid_traceback_frames]
-    min_jerk_result = calculate_min_smoothed_jerk_with_time(acc_with_time)
+    min_jerk_result = jerk_extreme_with_time(acc_with_time, "min", lower=PROFILE_SCREENING["curvature_min_jerk"]["MMT"])
     # 解析结果（处理函数返回None的情况）
     min_jerk_value = min_jerk_result[0] if min_jerk_result else None
     min_jerk_time_ms = min_jerk_result[1] if min_jerk_result else None

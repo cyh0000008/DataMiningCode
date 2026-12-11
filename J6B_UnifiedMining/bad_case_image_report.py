@@ -698,7 +698,7 @@ def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray) -> List
     if frame.has("plot_raw_acceleration"):
         for line in acc_lines:
             if line.label == "纵向加速度":
-                line.label = "纵向加速度（7→6→5→4 Hz）"
+                line.label = "纵向加速度（7→6→5→4 Hz + 0.2s融合）"
     if acc_lines:
         panels.append(PlotPanel("纵向加速度", "m/s2", acc_lines))
     vertical_lines = signal_lines(frame, mask, [

@@ -1,6 +1,14 @@
 import numpy as np
 
 from mining_common.adaptive_acceleration import cutoff_frequency, filter_longitudinal
+from mining_common.comfort_jerk import comfort_violation_mask
+
+
+def test_comfort_jerk_requires_a_continuous_same_direction_run():
+    time = np.arange(30) * 0.01
+    jerk = np.r_[np.full(6, 2.), np.full(6, -2.), 0., np.full(11, 2.), np.zeros(6)]
+    qualified = comfort_violation_mask(time, jerk, lower=-1.5, upper=1.5)
+    np.testing.assert_array_equal(np.flatnonzero(qualified), np.arange(13, 24))
 
 
 def test_adaptive_cutoff_calibration():

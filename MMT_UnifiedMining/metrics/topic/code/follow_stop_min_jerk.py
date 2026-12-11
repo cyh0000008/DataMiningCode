@@ -214,7 +214,7 @@ def _calc_segment_min_jerk(
         return (None, None, None)
 
     # 修复17：处理calculate_min_smoothed_jerk_with_time返回None的情况
-    min_jerk_item = calculate_min_smoothed_jerk_with_time(acc_with_time)
+    min_jerk_item = jerk_extreme_with_time(acc_with_time, "min", lower=-2.0)
     if min_jerk_item is None:
         return (None, None, start_vel)
     

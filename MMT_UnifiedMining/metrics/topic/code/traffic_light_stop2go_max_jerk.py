@@ -246,7 +246,7 @@ def _calc_segment_max_jerk(segment: List[Dict], chassis_paragraphs: List[Dict]) 
         print("警告：当前风险段落无有效加速度数据")
         return (None, None, start_vel)
 
-    max_jerk_item = calculate_max_smoothed_jerk_with_time(acc_with_time)
+    max_jerk_item = jerk_extreme_with_time(acc_with_time, "max", upper=2.5)
     return (max_jerk_item[0], max_jerk_item[1], start_vel) if max_jerk_item else (None, None, start_vel)
 
 def calculate_max_smoothed_jerk_with_time(acc_with_time: List[Tuple[Optional[float], Optional[float]]]) -> Optional[Tuple[float, float]]:

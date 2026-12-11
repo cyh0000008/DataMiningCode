@@ -1626,6 +1626,15 @@ def apply_metric_standards(
             r"^(?:PHEV/BEV|PHEV|BEV|EREV|ICE)\s*[:：]\s*", "", standard
         )
         metric_name = normalize(ws.cell(row, 2).value)
+        if metric_name in {
+            "起步最大jerk", "弯道限速减速舒适性", "坡道控速舒适性", "跟车刹停舒适性",
+            "跟车起步舒适性", "红灯刹停舒适性", "绿灯起步舒适性",
+        }:
+            ws.cell(row, 4).comment = Comment(
+                "同一方向的 jerk 连续超过该方向阈值至少 0.1 秒才计入 Bad Case。"
+                "事件取合格超限区间内最严重的 jerk 及其时刻。",
+                "DataMining",
+            )
         j6b_smoothed_decel = {
             "跟车刹停最大减速度": "取判定区间内0.3秒居中滑动平均后的最小纵向加速度，与动态下限比较。",
             "跟车刹停反应": "以0.3秒居中滑动平均后的纵向加速度首次≤−0.5 m/s²的时刻取TTC。",
@@ -2047,7 +2056,9 @@ def build_report(
     wb.properties.keywords = f"动力形式,{powertrain_type}"
     ws["D5"].comment = Comment(
         text=(
-            f"本报告选择的动力形式：{powertrain_type}。筛选标准列按该动力形式展示。当前挖掘的纵向加速度使用 Z 轴自适应双向低通（7→6→5→4 Hz）。"
+            f"本报告选择的动力形式：{powertrain_type}。筛选标准列按该动力形式展示。"
+            "纵向加速度使用 Z 轴自适应双向低通（7→6→5→4 Hz），再融合 0.2 秒居中滑窗。"
+            "Z 轴激励从 0 增至 1.5 m/s² 时，自适应低通权重从 5% 线性升至 65%。"
             "模板按动力形式分列时使用所选类型的标准，不同动力形式的阈值可能不同。"
         ),
         author="MPI/CPI 对比工具",

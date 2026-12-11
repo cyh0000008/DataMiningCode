@@ -907,6 +907,24 @@ def merge_overlapping_segments(segments: List[Segment]) -> List[Segment]:
     return merged
 
 
+def measure_comfort_violation(frame, seg, lower, upper):
+    from mining_common.comfort_jerk import comfort_violation_mask
+
+    t = frame.time_s[seg.start:seg.end + 1]
+    jerk = frame_cached(
+        frame, ("jerk_from_acceleration", "acceleration_total"),
+        lambda: jerk_from_acceleration(frame.time_s, frame.col("acceleration_total", np.nan)),
+    )[seg.start:seg.end + 1]
+    mask = comfort_violation_mask(t, jerk, lower, upper)
+    indices = np.flatnonzero(mask)
+    if not indices.size:
+        return None, None
+    excess = np.maximum(jerk[indices] - upper if upper is not None else -np.inf,
+                        lower - jerk[indices] if lower is not None else -np.inf)
+    index = indices[np.argmax(excess)]
+    return float(jerk[index]), float(t[index])
+
+
 def measure_segment(frame: SignalFrame, seg: Segment, measure: str, *, smooth_acceleration: bool = False) -> Tuple[Optional[float], Optional[float], Dict[str, Any]]:
     full_t = frame.time_s
     t = full_t[seg.start : seg.end + 1]

@@ -120,7 +120,7 @@ for module in (acc_heavy_braking_count,):
         module.create_metric().evaluate(frame)
         calculate.assert_called_once()
         np.testing.assert_array_equal(calculate.call_args.args[1], acceleration)
-with patch.object(acc_torque_jerkiness_count, "repeated_jerk_events", wraps=acc_torque_jerkiness_count.repeated_jerk_events) as calculate:
+with patch.object(acc_torque_jerkiness_count, "j6b_jerk_events", wraps=acc_torque_jerkiness_count.j6b_jerk_events) as calculate:
     metric = acc_torque_jerkiness_count.create_metric()
     metric.brake_interface = 'Ax'
     metric.evaluate(frame)

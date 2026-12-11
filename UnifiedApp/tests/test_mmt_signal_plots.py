@@ -99,7 +99,7 @@ with tempfile.TemporaryDirectory() as folder:
             channel.create_dataset(message, data=data)
     series, missing = can_series(FolderSession(h5path), [], 100.)
     assert not missing
-    filtered = next(item for item in series if item.label == "Acceleration (adaptive 7-6-5-4 Hz)")
+    filtered = next(item for item in series if item.label == "Acceleration (adaptive 7-6-5-4 Hz + 0.2s blend)")
     original = next(item for item in series if item.label == "Acceleration")
     assert np.max(abs(filtered.values - original.values)) > 0
     jerk = next(item for item in series if item.unit == "m/s3")
@@ -130,7 +130,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert not any(item.label.startswith("matched_chassis.abs_") for item in topic)
     total = next(item for item in topic if item.label.startswith("Total acceleration"))
     np.testing.assert_allclose(total.values, np.sin(t * 3) + .2)
-    assert any(item.label == "Wheel acceleration (adaptive 7-6-5-4 Hz)" for item in topic)
+    assert any(item.label == "Wheel acceleration (adaptive 7-6-5-4 Hz + 0.2s blend)" for item in topic)
     assert any(item.label == "Wheel acceleration (raw)" for item in topic)
     assert len(total.time_s) == len(t)  # Repeated chassis references do not duplicate samples.
     assert any(item.label == "Candidate 2 id" and np.all(item.values == 8) for item in topic)

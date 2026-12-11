@@ -192,9 +192,9 @@ def _calc_segment_max_jerk_val(segment: List[Dict]) -> Optional[Dict]:
         timestamp = chassis.get("timestamp_ms")
         if all(value is not None and math.isfinite(value) for value in (acceleration, slope, timestamp)):
             values.append((acceleration + slope, timestamp))
-    maximum = calculate_max_smoothed_jerk_with_time(values)
+    limit = PROFILE_SCREENING["slope_no_frnt_jerk"]["MMT"]
+    maximum = jerk_extreme_with_time(values, "abs", lower=-limit, upper=limit)
     if maximum is None:
-        print("警告：稳速段无有效 jerk 测量结果")
         return None
     return {
         "max_jerk": maximum[0],

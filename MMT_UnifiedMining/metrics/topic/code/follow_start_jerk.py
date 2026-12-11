@@ -473,7 +473,7 @@ def _calc_segment_max_jerk(
         return None  # 原返回(None, None, None) → 改为返回None
 
     # 修复17：处理calculate_min_smoothed_jerk_with_time返回None的情况
-    max_jerk_item = calculate_max_smoothed_jerk_with_time(acc_with_time)
+    max_jerk_item = jerk_extreme_with_time(acc_with_time, "max", upper=FOLLOW_START_JERK_LIMIT["MMT"])
     if max_jerk_item is None:
         # 原返回(None, None, end_vel) → 封装为字典返回
         return {

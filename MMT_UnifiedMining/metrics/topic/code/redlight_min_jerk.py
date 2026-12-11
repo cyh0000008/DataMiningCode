@@ -92,7 +92,7 @@ def _core_process(comprehensive_frames: List[Dict]) -> Tuple[bool, List[str], Di
     }
     for i,segment in enumerate(risk_segments):
         print(f"处理第 {i+1} 个风险段落（含 {len(segment)} 个unp段落）")
-        (min_jerk, min_jerk_time, start_vel) = _calc_segment_min_jerk(segment)
+        (min_jerk, min_jerk_time, start_vel) = _calc_segment_min_jerk(segment, jerk_lower_bound)
         if min_jerk is not None:
             if not _check_min_jerk_valid(min_jerk, start_vel, jerk_lower_bound):  # 修改11：简化条件判断（not True → False）
                 case_statistics["Bad Case"] += 1
@@ -266,7 +266,7 @@ def _find_risk_segments(
     return risk_segments
 
 def _calc_segment_min_jerk(
-    segment: List[Dict]
+    segment: List[Dict], jerk_lower_bound: float
 ) -> Tuple[Optional[float], Optional[float], Optional[float]]:
     """计算风险段落中accleration_on_wheel的最小值：匹配unp的chassis基准时刻
     适配新的List[Dict]格式
@@ -290,7 +290,7 @@ def _calc_segment_min_jerk(
         print("警告：当前风险段落无有效加速度数据")
         return (None, None, None)
 
-    min_jerk_item = calculate_min_smoothed_jerk_with_time(acc_with_time)
+    min_jerk_item = jerk_extreme_with_time(acc_with_time, "min", lower=jerk_lower_bound)
     if min_jerk_item is None:  # 修改19：处理返回None的情况，避免解包错误
         return (None, None, None)
     min_jerk = min_jerk_item[0]
