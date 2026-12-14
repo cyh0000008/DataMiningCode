@@ -33,16 +33,19 @@ def find_launches(frames, *, straight, stable, primary):
         valid = bool(chassis and fusion and fusion_time is not None)
         eligible = (valid and lonprepro.is_acc_controlling(frame)
                     and lonprepro.is_front_clear(fusion) and stable(frame, previous))
+        turning = valid and not straight(unp)
         rising = flag is True and previous_flag is not True
         falling = flag is False and previous_flag is True
         previous_flag = flag
         if valid:
             previous = frame
-        if rising or not eligible:
+        if turning and not rising:
+            archive()
+        if rising or not eligible or turning:
             parked = pending = release = first_moving = last_chassis_time = None
             speeds = []
             completed = False
-        if not eligible:
+        if not eligible or turning:
             continue
 
         time = chassis_time(frame)
@@ -68,16 +71,13 @@ def find_launches(frames, *, straight, stable, primary):
                 completed = False
         if parked is None or completed:
             continue
-        if pending is None and not straight(unp):
-            first_moving = None
-            continue
         fresh = time is not None and (last_chassis_time is None or time > last_chassis_time)
         moving = isinstance(speed, (int, float)) and math.isfinite(speed) and speed > 0.2
         if pending is None:
             if not moving:
                 first_moving = None
             elif first_moving is None:
-                if primary(frame) and straight(unp):
+                if primary(frame):
                     first_moving = [frame]
             else:
                 first_moving.append(frame)

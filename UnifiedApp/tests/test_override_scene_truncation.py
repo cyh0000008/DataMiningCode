@@ -303,6 +303,20 @@ for module in traffic_modules:
             not lonprepro.is_driver_override(frame["matched_chassis"])
             for frame in completed[0]
         ), (module.__name__, completed)
+        turning = traffic_frames(13, reach_completion=True)
+        next(frame for frame in turning if frame["unp_timestamp_ms"] == 700.)[
+            "unp_frame_data"
+        ]["non_straight_driving_info"] = {
+            "has_signal_direction": True, "is_non_straight_scene": True,
+        }
+        assert not module._find_risk_segments(turning), module.__name__
+        turning_late = traffic_frames(None)
+        turning_late[-2]["unp_frame_data"]["non_straight_driving_info"] = {
+            "has_signal_direction": True, "is_non_straight_scene": True,
+        }
+        truncated = module._find_risk_segments(turning_late)
+        assert len(truncated) == 1 and len(truncated[0]) == 11, module.__name__
+        assert truncated[0][-1]["unp_timestamp_ms"] == 1200.
 
 # Stationary/final-speed evidence on an override frame cannot complete a
 # follow-stop or stop-and-go candidate.
