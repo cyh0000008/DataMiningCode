@@ -9,9 +9,11 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from bad_case_report import write_bad_case_report
 from metric_utils import BaseMetric, metric_required_fields
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from metric_display_names import is_retired_metric
 from mining_common.brake_interface import normalize_brake_interface, metric_matches_interface
 from powertrain_utils import normalize_powertrain_type
 from reporting import StreamingReportWriter
@@ -415,6 +417,8 @@ def load_metrics(
         if file_path.name.startswith("_"):
             continue
         metric_name = file_path.stem
+        if is_retired_metric(metric_name):
+            continue
         if not metric_matches_interface(metric_name, (config or {}).get("brake_interface", "Fx")):
             continue
         if enabled_set is not None and metric_name not in enabled_set:

@@ -14,6 +14,9 @@ SHARED_METRICS = frozenset({
     "acc_rollback_count", "acc_set_speed_reach", "acc_unreasonable_low_speed_count",
     "acc_heavy_braking_count", "acc_heavy_braking_after_override_release_count", "acc_lost_arbitration",
 })
+MMT_ONLY_METRICS = frozenset({
+    "stop2go_max_acc", "stop2go_max_jerk", "stop2go_start_time", "stop2go_max_acc_time",
+})
 REMOVED_METRICS = frozenset({"tcs_activation_count", "vse_activation_count"})
 
 

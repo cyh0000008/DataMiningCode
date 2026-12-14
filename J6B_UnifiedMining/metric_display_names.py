@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+import sys
 import warnings
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from mining_common.brake_interface import MMT_ONLY_METRICS
 
 
 METRIC_DISPLAY_NAMES = {
@@ -38,7 +43,7 @@ METRIC_DISPLAY_NAMES = {
 
 
 def is_retired_metric(metric_name: str) -> bool:
-    return metric_name in {"tcs_activation_count", "vse_activation_count"} or (metric_name.startswith(("acc_exit_after_", "driving_uninterfered_accel_")))
+    return metric_name in MMT_ONLY_METRICS or metric_name in {"tcs_activation_count", "vse_activation_count"} or (metric_name.startswith(("acc_exit_after_", "driving_uninterfered_accel_")))
 
 
 def metric_display_name(metric_name: str) -> str:

@@ -300,10 +300,13 @@ print("Loaded metrics:", len(names))
                         self.assertEqual(ws["G2"].value, powertrain)
                         self.assertEqual(len(find_comparison_date_groups(ws)), 2)
                         rows = {ws.cell(r, 2).value: r for r in range(8, ws.max_row + 1) if not ws.row_dimensions[r].hidden}
+                        launch_metrics = {"起步最大加速度", "起步最大jerk", "初段建立时间", "起步加速建立时间"}
+                        actual_metrics = {ws.cell(row, 2).value for row in range(8, ws.max_row + 1)}
+                        self.assertEqual(actual_metrics & launch_metrics,
+                                         launch_metrics if profile == "MMT" else set())
                         for metric, col, color in (
                             ("跟车刹停舒适性", 8, "FFF2CC"),
                             ("重制动", 7, "C6EFCE"),
-                            ("起步最大jerk", 8, "FFFFFF"),
                             ("溜车", 7, "FFFFFF"),
                         ):
                             self.assertEqual(ws.cell(rows[metric], col).fill.fgColor.rgb[-6:], color)
@@ -328,6 +331,8 @@ print("Loaded metrics:", len(names))
                             ("初段建立时间", 10, "CPI ≥30\n数据缺失或无效，无法判定"),
                             ("溜车", 10, "MPI ≥500\n可准出"),
                         ):
+                            if profile == "J6B" and metric in launch_metrics:
+                                continue
                             result_col = 10 if col == 9 else 12
                             cell = ws.cell(rows[metric], result_col)
                             status = expected.split("\n")[-1]

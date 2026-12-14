@@ -40,7 +40,7 @@ from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from mining_common.calibration import (FOLLOW_STOP_DYNAMICS, FOLLOW_START_JERK_LIMIT, JERK_INTENSITY, PROFILE_SCREENING, POWERTRAIN_RELEASE_THRESHOLDS, RELEASE_THRESHOLDS, powertrain_threshold)
-from mining_common.brake_interface import normalize_brake_interface, metric_matches_interface
+from mining_common.brake_interface import MMT_ONLY_METRICS, normalize_brake_interface, metric_matches_interface
 from typing import Any
 
 from openpyxl import Workbook, load_workbook
@@ -328,7 +328,10 @@ for _powertrain in POWERTRAIN_TYPES:
 def resolve_signal_mapping(cn_name: str, report_profile: str) -> tuple[str, str, str] | None:
     normalized_name = normalize(cn_name)
     profile_overrides = PROFILE_SIGNAL_MAP_OVERRIDES.get(report_profile, {})
-    return profile_overrides.get(normalized_name) or SIGNAL_MAP.get(normalized_name)
+    mapping = profile_overrides.get(normalized_name) or SIGNAL_MAP.get(normalized_name)
+    if report_profile == REPORT_PROFILE_J6B and mapping and mapping[1] in MMT_ONLY_METRICS:
+        return None
+    return mapping
 
 
 def normalize_powertrain_type(value: str) -> str:
@@ -1530,6 +1533,8 @@ def remove_retired_metric_rows(ws, report_profile: str) -> None:
     )
     if report_profile == REPORT_PROFILE_MMT:
         retired.update({"泊车换挡顿挫", "泊车顿挫", "泊车断握手", "泊车完成", "泊车溜车"})
+    if report_profile == REPORT_PROFILE_J6B:
+        retired.update(name for name, mapping in SIGNAL_MAP.items() if mapping[1] in MMT_ONLY_METRICS)
     rows = {
         row for row in range(6, ws.max_row + 1)
         if normalize(ws.cell(row, 2).value) in retired
@@ -1837,7 +1842,7 @@ def choose_powertrain_type(value: str | None) -> str:
 
 def metric_filter_for_profile(report_profile: str) -> set[str] | None:
     if report_profile == REPORT_PROFILE_J6B:
-        return {normalize(name) for name in J6B_METRIC_NAMES}
+        return {normalize(name) for name in J6B_METRIC_NAMES if resolve_signal_mapping(name, report_profile)}
     return None
 
 
