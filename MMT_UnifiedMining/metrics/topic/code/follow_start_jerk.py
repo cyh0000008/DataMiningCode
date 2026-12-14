@@ -62,7 +62,8 @@ def __run_haoran_data_run__(comprehensive_frames: List[Dict]) -> Tuple[bool, Lis
     # -------------------------- 新增：计算总耗时并插入到result_dict最前端 --------------------------
     total_time = time.time() - start_time
     # 插入到列表第一个位置
-    result_dict.insert(0, f"【运算总耗时】: {total_time:.4f} 秒")
+    time_index = 1 if result_dict and result_dict[0].startswith("未统计：") else 0
+    result_dict.insert(time_index, f"【运算总耗时】: {total_time:.4f} 秒")
     
     print(f"【运算总耗时】: {total_time:.4f} 秒")
 
@@ -81,7 +82,7 @@ def _core_process(comprehensive_frames: List[Dict]) -> Tuple[bool, List[str], Di
     case_statistics: Dict = {}
 
     case_statistics = {
-        "All Case Count": len(risk_segments),
+        "All Case Count": 0,
         "Bad Case": 0,
         "Severity Score": float(0.0)
     }
@@ -90,7 +91,8 @@ def _core_process(comprehensive_frames: List[Dict]) -> Tuple[bool, List[str], Di
         print(f"处理第 {i+1} 个风险段落（含 {len(segment)} 个unp段落）")
         result_values = _calc_segment_max_jerk(segment)
         if result_values:
-            if _check_max_jerk_valid(result_values) is not True:
+            case_statistics["All Case Count"] += 1
+            if result_values["sustained_violation"]:
                 case_statistics["Bad Case"] += 1
                 case_statistics["Severity Score"] = max(case_statistics["Severity Score"], _cal_severity_score(result_values))
                 check_result = True
@@ -100,16 +102,10 @@ def _core_process(comprehensive_frames: List[Dict]) -> Tuple[bool, List[str], Di
         else:
             jerk_values.append(f"当前段落算不出jerk")
 
+    if risk_segments and not case_statistics["All Case Count"]:
+        jerk_values.insert(0, "未统计：跟车起步候选段均无法计算有效 jerk")
     return (check_result, jerk_values, case_statistics)
 
-def _check_max_jerk_valid(result_values: Optional[Dict]) -> bool:
-    C_jerk_upper_bound = FOLLOW_START_JERK_LIMIT["MMT"]
-
-    if result_values["max_jerk"] <= C_jerk_upper_bound:
-        return True
-    else:
-        return False
-    
 def _cal_severity_score(result_values: Optional[Dict]) -> float:
     C_jerk_upper_bound = FOLLOW_START_JERK_LIMIT["MMT"]
 
@@ -472,25 +468,18 @@ def _calc_segment_max_jerk(
         print("警告：当前风险段落无有效加速度数据")
         return None  # 原返回(None, None, None) → 改为返回None
 
-    # 修复17：处理calculate_min_smoothed_jerk_with_time返回None的情况
-    max_jerk_item = jerk_extreme_with_time(acc_with_time, "max", upper=FOLLOW_START_JERK_LIMIT["MMT"])
-    if max_jerk_item is None:
-        # 原返回(None, None, end_vel) → 封装为字典返回
-        return {
-            "max_jerk": None,
-            "max_jerk_time": None,
-            "end_vel": end_vel
-        }
-    
-    max_jerk = max_jerk_item[0]
-    max_jerk_time = max_jerk_item[1]
+    violation = jerk_extreme_with_time(acc_with_time, "max", upper=FOLLOW_START_JERK_LIMIT["MMT"])
+    peak = violation if violation is not None else jerk_extreme_with_time(acc_with_time, "max")
+    if peak is None:
+        return None
 
-    # 核心修改：将元组返回值封装为字典
     return {
-        "max_jerk": max_jerk,
-        "max_jerk_time": max_jerk_time,
-        "end_vel": end_vel
+        "max_jerk": peak[0],
+        "max_jerk_time": peak[1],
+        "end_vel": end_vel,
+        "sustained_violation": violation is not None,
     }
+
 
 def calculate_max_smoothed_jerk_with_time(acc_with_time: List[Tuple[Optional[float], Optional[float]]]) -> Optional[Tuple[float, float]]:
     """Return window-fitted jerk and its original millisecond timestamp."""
