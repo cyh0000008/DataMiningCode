@@ -173,9 +173,17 @@ J6B_METRIC_NAMES = frozenset(
     }
 )
 
+J6B_CURVE_MPI_METRICS = {
+    "弯道安全速度": "curvature_min_speed",
+    "弯道限速最大减速度": "curvature_min_acc",
+    "弯道限速减速舒适性": "curvature_min_jerk",
+}
+
+
 PROFILE_SIGNAL_MAP_OVERRIDES: dict[str, dict[str, tuple[str, str, str]]] = {
     REPORT_PROFILE_J6B: {
         "顿挫": ("can", "acc_torque_jerkiness_count", "MPI"),
+        **{name: ("can", key, "MPI") for name, key in J6B_CURVE_MPI_METRICS.items()},
     },
 }
 
@@ -1188,6 +1196,8 @@ def get_value(
             for fallback in ("MPI", "CPI"):
                 candidate = values.get(fallback)
                 if candidate and candidate.raw not in (None, ""):
+            if metric_type == "MPI" and metric_key in J6B_CURVE_MPI_METRICS.values():
+                continue  # Historical CPI values are not interchangeable with mileage-based MPI.
                     return candidate
     return MetricValue()
 

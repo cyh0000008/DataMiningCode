@@ -8,7 +8,8 @@ from signal_preprocessor import SignalFrame
 
 class CurvatureMinSpeedMetric(BaseMetric):
     name = "curvature_min_speed"
-    category = "CPI"
+    category = "MPI"
+    result_mode = "event_count"
     required_fields = ("time_s", "acceleration_total")
     scene = "curvature"
     measure = "curvature_min_speed"
@@ -53,7 +54,7 @@ class CurvatureMinSpeedMetric(BaseMetric):
                 )
             )
         total_cases = len(segments) if segments else measured
-        return result_from_events(self.name, self.category, frame, total_cases, events)
+        return result_from_events(self.name, self.category, frame, total_cases, events, result_mode=self.result_mode)
 
 
 def create_metric() -> BaseMetric:
