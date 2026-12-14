@@ -1193,11 +1193,11 @@ def get_value(
             preferred = values.get(metric_type)
             if preferred and preferred.raw not in (None, ""):
                 return preferred
+            if metric_type == "MPI" and metric_key in J6B_CURVE_MPI_METRICS.values():
+                continue  # Historical CPI values are not interchangeable with mileage-based MPI.
             for fallback in ("MPI", "CPI"):
                 candidate = values.get(fallback)
                 if candidate and candidate.raw not in (None, ""):
-            if metric_type == "MPI" and metric_key in J6B_CURVE_MPI_METRICS.values():
-                continue  # Historical CPI values are not interchangeable with mileage-based MPI.
                     return candidate
     return MetricValue()
 
