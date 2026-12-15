@@ -165,7 +165,7 @@ with tempfile.TemporaryDirectory() as folder:
     draw_case_plot(bad, case, Path(folder) / "distance.png")
     assert (Path(folder) / "distance.png").is_file()
 for powertrain, distance, expected_bad in (
-    ("ICE", 2.5, 0), ("ICE", 4.5, 0), ("PHEV", 3, 0),
+    ("ICE", 2.49, 1), ("ICE", 2.5, 0), ("ICE", 5.0, 0), ("ICE", 5.01, 1), ("PHEV", 3, 0),
     ("BEV", 4, 0), ("PHEV", 2.99, 1), ("BEV", 4.01, 1),
 ):
     changed = deepcopy(frame)

@@ -32,6 +32,9 @@ from signal_preprocessor import (  # noqa: E402
 )
 
 
+from mining_common.calibration import powertrain_threshold  # noqa: E402
+
+
 DEFAULT_DATA_ROOT = Path(r"E:\数据挖掘\DataMiningData\J6B_Data")
 DEFAULT_VEHICLES = ("ES27PV011", "TU27PV007")
 DEFAULT_OUTPUT_DIR = REPO_ROOT / "outputs" / "follow_stop_distance_distribution"
@@ -68,8 +71,9 @@ class VehicleSummary:
     distance_mean_m: Optional[float]
     distance_p90_m: Optional[float]
     distance_max_m: Optional[float]
-    in_3p5_to_5m_count: int
-    in_3p5_to_5m_ratio: Optional[float]
+    standard_band_m: Tuple[float, float]
+    in_standard_band_count: int
+    in_standard_band_ratio: Optional[float]
     skipped_file_count: int
 
 
@@ -98,6 +102,8 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         default=list(DEFAULT_VEHICLES),
         help="要统计的车辆编号。",
     )
+    parser.add_argument("--powertrain-type", choices=("ICE", "BEV", "PHEV", "EREV"),
+                        help="动力形式，默认使用配置文件中的动力形式。")
     return parser.parse_args(argv)
 
 
@@ -109,6 +115,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     config = load_config(config_path)
+    powertrain = args.powertrain_type or config.get("powertrain_type", "ICE")
+    band = powertrain_threshold("follow_stop_min_frntobj_dis", "J6B", powertrain)
     config = reduced_config_for_fields(config, SCENE_REQUIRED_FIELDS["follow_stop"])
     max_gap_s = float(config.get("defaults", {}).get("h5_stitch_max_gap_s", 5.0))
     stitched_fields = tuple(SCENE_REQUIRED_FIELDS["follow_stop"])
@@ -144,6 +152,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             h5_file_count=len(h5_files),
             samples=samples,
             skipped_file_count=len(skipped),
+            standard_band_m=band,
         )
         all_summaries.append(summary)
         plot_path = output_dir / ("%s_follow_stop_distance_distribution.png" % vehicle_id)
@@ -161,7 +170,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     samples_csv = output_dir / "follow_stop_distance_samples.csv"
     write_samples_csv(samples_csv, all_samples)
     summary_json = output_dir / "follow_stop_distance_summary.json"
-    write_summary_json(summary_json, all_summaries, errors)
+    write_summary_json(summary_json, all_summaries, errors, band)
     print("samples csv=%s" % samples_csv, flush=True)
     print("summary json=%s" % summary_json, flush=True)
     return 0
@@ -371,6 +380,7 @@ def summarize_vehicle(
     h5_file_count: int,
     samples: Sequence[FollowStopSample],
     skipped_file_count: int,
+    standard_band_m: Tuple[float, float],
 ) -> VehicleSummary:
     distances = np.asarray([sample.end_distance_m for sample in samples], dtype=float)
     if distances.size == 0:
@@ -386,12 +396,14 @@ def summarize_vehicle(
             distance_mean_m=None,
             distance_p90_m=None,
             distance_max_m=None,
-            in_3p5_to_5m_count=0,
-            in_3p5_to_5m_ratio=None,
+            standard_band_m=standard_band_m,
+            in_standard_band_count=0,
+            in_standard_band_ratio=None,
             skipped_file_count=skipped_file_count,
         )
 
-    in_band = np.logical_and(distances >= 3.5, distances <= 5.0)
+    lower, upper = standard_band_m
+    in_band = (distances >= lower) & (distances <= upper)
     return VehicleSummary(
         vehicle_id=vehicle_id,
         model=model,
@@ -404,8 +416,9 @@ def summarize_vehicle(
         distance_mean_m=round(float(np.nanmean(distances)), 3),
         distance_p90_m=round(float(np.nanpercentile(distances, 90)), 3),
         distance_max_m=round(float(np.nanmax(distances)), 3),
-        in_3p5_to_5m_count=int(np.count_nonzero(in_band)),
-        in_3p5_to_5m_ratio=round(float(np.count_nonzero(in_band) / distances.size), 6),
+        standard_band_m=standard_band_m,
+        in_standard_band_count=int(np.count_nonzero(in_band)),
+        in_standard_band_ratio=round(float(np.count_nonzero(in_band) / distances.size), 6),
         skipped_file_count=skipped_file_count,
     )
 
@@ -424,11 +437,12 @@ def write_summary_json(
     path: Path,
     summaries: Sequence[VehicleSummary],
     errors: Mapping[str, Sequence[Mapping[str, str]]],
+    standard_band_m: Tuple[float, float],
 ) -> None:
     payload = {
         "distance_definition": "front_range at the first sample where ego is stationary and front vehicle speed <= 0.2 m/s within the current follow_stop scene",
         "scene_definition": "metric_utils.follow_stop_segments from current code; follow_mask=ACC active + front_valid + target_present, own vehicle moves then stops, front vehicle also stopped",
-        "standard_band_m": [3.5, 5.0],
+        "standard_band_m": standard_band_m,
         "summaries": [asdict(summary) for summary in summaries],
         "errors": errors,
     }
@@ -454,10 +468,9 @@ def draw_distribution_plot(
     font_small = load_font(13)
 
     draw.text((48, 32), "%s %s 跟车刹停后距离分布" % (model, vehicle_id), fill="#1f2937", font=font_title)
-    subtitle = "距离定义：刹停结束点 front_range；参考带：3.5-5.0 m；数据目录 %d 个，H5 %d 个" % (
-        folder_count,
-        h5_count,
-    )
+    lower, upper = summary.standard_band_m
+    band_label = f"{lower:g}–{upper:g} m"
+    subtitle = f"距离定义：刹停结束点 front_range；参考带：{band_label}；数据目录 {folder_count} 个，H5 {h5_count} 个"
     draw.text((50, 76), subtitle, fill="#4b5563", font=font_subtitle)
 
     distances = np.asarray([sample.end_distance_m for sample in samples], dtype=float)
@@ -495,11 +508,11 @@ def draw_distribution_plot(
         return chart_left + chart_width * (value / upper)
 
     # Draw acceptable-distance band before bars so the bars stay readable.
-    band_left = max(chart_left, x_for(3.5))
-    band_right = min(chart_right, x_for(5.0))
+    band_left = max(chart_left, x_for(lower))
+    band_right = min(chart_right, x_for(upper))
     if band_right > band_left:
         draw.rectangle((band_left, chart_top, band_right, chart_bottom), fill="#dcfce7")
-        draw.text((band_left + 6, chart_top + 7), "3.5-5 m", fill="#166534", font=font_small)
+        draw.text((band_left + 6, chart_top + 7), band_label, fill="#166534", font=font_small)
 
     max_count = max(int(np.max(counts)), 1)
     y_tick_count = min(max_count, 5)
@@ -524,7 +537,7 @@ def draw_distribution_plot(
 
     draw.line((chart_left, chart_bottom, chart_right, chart_bottom), fill="#374151", width=2)
     draw.line((chart_left, chart_top, chart_left, chart_bottom), fill="#374151", width=2)
-    for mark in (3.5, 5.0):
+    for mark in summary.standard_band_m:
         if mark <= upper:
             x = x_for(mark)
             draw.line((x, chart_top, x, chart_bottom), fill="#16a34a", width=2)
@@ -562,9 +575,9 @@ def draw_stats(
     draw.text((x0 + 20, y0 + 22), "统计摘要", fill="#111827", font=font_title)
     rows = [
         ("跟车刹停数", str(summary.follow_stop_count)),
-        ("有效带内(3.5-5m)", "%d%s" % (
-            summary.in_3p5_to_5m_count,
-            "" if summary.in_3p5_to_5m_ratio is None else " / %.1f%%" % (summary.in_3p5_to_5m_ratio * 100.0),
+        ("达标距离", "%d%s" % (
+            summary.in_standard_band_count,
+            "" if summary.in_standard_band_ratio is None else " / %.1f%%" % (summary.in_standard_band_ratio * 100.0),
         )),
         ("最小值", format_optional(summary.distance_min_m)),
         ("P10", format_optional(summary.distance_p10_m)),

@@ -9,7 +9,7 @@ POWERTRAIN_SCREENING = {'follow_start_latency': {'J6B': {'BEV': 3.0, 'EREV': 3.0
  'follow_stop_min_frntobj_dis': {'MMT': {'ICE': (3., 4.), 'PHEV': (3., 4.), 'BEV': (3., 4.), 'EREV': (3., 4.)},
                                  'J6B': {'BEV': (3.0, 4.0),
                                          'EREV': (3.0, 4.0),
-                                         'ICE': (2.5, 4.5),
+                                         'ICE': (2.5, 5.0),
                                          'PHEV': (3.0, 4.0)}},
  'follow_stop_min_jerk': {'J6B': {'BEV': -2.3, 'EREV': -2.3, 'ICE': -2.6, 'PHEV': -2.3}},
  'redlight_min_jerk': {'MMT': {'BEV': -2.0, 'EREV': -2.0, 'ICE': -2.3, 'PHEV': -2.0}},
