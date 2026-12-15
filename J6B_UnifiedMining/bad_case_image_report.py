@@ -688,6 +688,14 @@ def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray) -> List
     metric = metric_name.lower()
     panels: List[PlotPanel] = []
 
+    if metric.startswith("drive_torque_response_"):
+        states = signal_lines(frame, mask, [
+            ("IACCATC_ACCAct", "drive_request_active", 1.0, (36, 104, 179), True),
+            ("IACCATCS_RqStat", "acc_request_state", 1.0, (14, 116, 144), True),
+        ])
+        if states:
+            panels.append(PlotPanel("驱动扭矩请求状态", "enum", states))
+
     if metric.startswith("brake_torque_response_"):
         states = signal_lines(frame, mask, [
             ("IACCBSCE_ACCAct1", "brake_request_active", 1.0, (36, 104, 179), True),

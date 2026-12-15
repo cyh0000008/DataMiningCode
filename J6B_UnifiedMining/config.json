@@ -210,6 +210,12 @@
     ]
   },
   "optional_signals": {
+    "drive_request_active": [
+      "ch3/CAN_PB/SGM_C1UL_PB_CAN_0227/0x194_ACC_AxlTrqReq_0x194/signals/IACCATC_ACCAct",
+      "ch4/CAN_PB/SGM_C1UL_PB_CAN_0227/0x194_ACC_AxlTrqReq_0x194/signals/IACCATC_ACCAct",
+      "ch2/CAN_PB/SGM_C1UL_PB_CAN_0227/0x194_ACC_AxlTrqReq_0x194/signals/IACCATC_ACCAct",
+      "ch1/CAN_PB/SGM_C1UL_PB_CAN_0227/0x194_ACC_AxlTrqReq_0x194/signals/IACCATC_ACCAct"
+    ],
     "brake_request_active": [
       "ch4/CAN_CB/SGM_C1UL_CB_CAN_0227/0x0B0_ADSCmd_Ext_0x0B0/signals/IACCBSCE_ACCAct1",
       "ch2/CAN_CB/SGM_C1UL_CB_CAN_0227/0x0B0_ADSCmd_Ext_0x0B0/signals/IACCBSCE_ACCAct1"

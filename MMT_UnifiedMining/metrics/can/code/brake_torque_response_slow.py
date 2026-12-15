@@ -22,7 +22,15 @@ PLOT_SIGNALS = (REQUEST, HYDRAULIC, AXLE, HYDRAULIC_VALID, AXLE_VALID, *STATES,
                 "PPEI_Chassis_General_Data_1_031_M.IRegenBrkAxTorqRqst")
 
 
-def build_measurement_session(context):
+DRIVE_REQUEST = "PPEI_Adaptive_Cruise_Axl_Trq_Req_194_M.IACCATC_AxlTrqRq"
+DRIVE_STATES = (
+    "PPEI_Adaptive_Cruise_Axl_Trq_Req_194_M.IACCATC_ACCAct",
+    "PPEI_Propulsion_General_Data_1_0C2_M.IACCATCS_RqStat",
+)
+DRIVE_PLOT_SIGNALS = (DRIVE_REQUEST, AXLE, AXLE_VALID, *DRIVE_STATES)
+
+
+def build_measurement_session(context, signals=PLOT_SIGNALS):
     """Read request and response from all CAN shards in the same recording."""
     import h5py
 
@@ -39,7 +47,7 @@ def build_measurement_session(context):
                     siblings.append(path)
         except OSError:
             continue
-    return FolderSession(primary, list(PLOT_SIGNALS), additional_h5_files=siblings)
+    return FolderSession(primary, list(signals), additional_h5_files=siblings)
 
 
 def _sample(session, name, axis, state, max_gap):
@@ -62,32 +70,37 @@ def _sample_torque(session, name, valid_signal, axis, max_gap):
     return values
 
 
-def run_brake_response(folder_context, mode):
-    from mining_common.brake_torque_response import DELAY_LIMIT_S, MAX_SAMPLE_GAP_S, measure_brake_response
+def run_brake_response(folder_context, mode, *, drive=False):
+    from mining_common.brake_torque_response import (
+        MAX_SAMPLE_GAP_S, measure_brake_response, measure_drive_response, response_delay_limit,
+    )
 
-    session = build_measurement_session(folder_context)
+    session = build_measurement_session(folder_context, DRIVE_PLOT_SIGNALS if drive else PLOT_SIGNALS)
     electric = folder_context["powertrain_type"] != "ICE"
-    required = [REQUEST, HYDRAULIC, *STATES[:3]]
-    if electric:
+    required = [DRIVE_REQUEST, AXLE, *DRIVE_STATES] if drive else [REQUEST, HYDRAULIC, *STATES[:3]]
+    if electric and not drive:
         required.append(AXLE)
     stats = {"All Case Count": 0, "Bad Case": 0, "Severity Score": 0.0}
     missing = session.missing_signals(required) if session else required
-    if session and not any(session.has_signal(signal) for signal in STATES[3:]):
+    if not drive and session and not any(session.has_signal(signal) for signal in STATES[3:]):
         missing.append(" / ".join(STATES[3:]))
     if missing:
         return False, ["未统计：缺少信号 " + ", ".join(missing)], stats
-    record = session.get_store().get_signal(REQUEST)
+    record = session.get_store().get_signal(DRIVE_REQUEST if drive else REQUEST)
     axis = np.asarray(record["timestamps"], dtype=float)
     request = np.asarray(record["values"], dtype=float)
-    response = _sample_torque(session, HYDRAULIC, HYDRAULIC_VALID, axis, MAX_SAMPLE_GAP_S)
-    if electric:
+    response_name, valid_name = (AXLE, AXLE_VALID) if drive else (HYDRAULIC, HYDRAULIC_VALID)
+    response = _sample_torque(session, response_name, valid_name, axis, MAX_SAMPLE_GAP_S)
+    if electric and not drive:
         response += np.maximum(0.0, -_sample_torque(session, AXLE, AXLE_VALID, axis, MAX_SAMPLE_GAP_S))
     states = [
         _sample(session, name, axis, True, MAX_SAMPLE_GAP_S)
         if session.has_signal(name) else np.full(axis.shape, np.nan)
-        for name in STATES
+        for name in (DRIVE_STATES if drive else STATES)
     ]
-    measured, unavailable = measure_brake_response(axis, request, response, *states, mode=mode)
+    measure = measure_drive_response if drive else measure_brake_response
+    measured, unavailable = measure(axis, request, response, *states, mode=mode)
+    torque_label = "驱动" if drive else "制动"
     if mode != "slow":
         bad = [item for item in measured if item is not None]
         stats.update({"All Case Count": len(measured), "Bad Case": len(bad),
@@ -100,13 +113,13 @@ def run_brake_response(folder_context, mode):
         ]
         if unavailable:
             prefix = "未统计：" if not measured else ""
-            details.append(f"{prefix}无法评估的制动扭矩变化 {unavailable} 次")
+            details.append(f"{prefix}无法评估的{torque_label}扭矩变化 {unavailable} 次")
         return bool(bad), details, stats
 
-    bad = [item for item in measured if item.delay_s > DELAY_LIMIT_S + 1e-9]
+    bad = [item for item in measured if item.delay_s > response_delay_limit(item.direction, drive) + 1e-9]
     stats.update({
         "All Case Count": len(measured), "Bad Case": len(bad),
-        "Severity Score": max(((item.delay_s - DELAY_LIMIT_S) * 1000 for item in bad), default=0.0),
+        "Severity Score": max(((item.delay_s - response_delay_limit(item.direction, drive)) * 1000 for item in bad), default=0.0),
     })
     details = [
         f"[Event start={item.request_time:.6f}, end={item.response_time:.6f}, "
@@ -116,7 +129,7 @@ def run_brake_response(folder_context, mode):
     ]
     if unavailable:
         prefix = "未统计：" if not measured else ""
-        details.append(f"{prefix}无法评估的制动扭矩变化 {unavailable} 次")
+        details.append(f"{prefix}无法评估的{torque_label}扭矩变化 {unavailable} 次")
     return bool(bad), details, stats
 
 

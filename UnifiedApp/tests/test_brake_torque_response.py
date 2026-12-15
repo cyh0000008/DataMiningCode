@@ -1,6 +1,8 @@
 import numpy as np
 
-from mining_common.brake_torque_response import DELAY_LIMIT_S, measure_brake_response
+from mining_common.brake_torque_response import (
+    DELAY_LIMIT_S, measure_brake_response, measure_drive_response, response_delay_limit,
+)
 
 
 def test_delayed_release_is_measured_after_request_has_returned_to_zero():
@@ -35,10 +37,10 @@ def test_deviation_uses_absolute_floor_and_relative_tolerance():
     time = np.arange(0, 2, .01)
     active = time >= .5
     for target, actual, mode, expected in (
-        (1000, 1250, "overshoot", False),
-        (1000, 1251, "overshoot", True),
-        (1000, 749, "insufficient", True),
-        (1000, 750, "insufficient", False),
+        (1000, 1200, "overshoot", False),
+        (1000, 1201, "overshoot", True),
+        (1000, 799, "insufficient", True),
+        (1000, 800, "insufficient", False),
         (4000, 4300, "overshoot", False),
         (4000, 4401, "overshoot", True),
         (4000, 3599, "insufficient", True),
@@ -49,3 +51,18 @@ def test_deviation_uses_absolute_floor_and_relative_tolerance():
         )
         assert unavailable == 0 and len(measured) == 1
         assert (measured[0] is not None) == expected
+
+
+def test_drive_uses_directional_delay_limits_and_200_nm_floor():
+    time = np.arange(0, 4, .01)
+    request = np.where((time >= .5) & (time < 2), 1000, 0)
+    response = np.where((time >= .82) & (time < 2.32), 790, 0)
+    flags = np.ones_like(time)
+    measured, unavailable = measure_drive_response(time, request, response, flags, flags)
+    assert unavailable == 0
+    assert [item.delay_s > response_delay_limit(item.direction, drive=True) for item in measured] == [
+        False, True,
+    ]
+    insufficient, _ = measure_drive_response(time, request, response, flags, flags, mode="insufficient")
+    assert insufficient[0].limit_nm == 800
+    assert measure_drive_response(time, request, response, flags, flags * 2) == ([], 0)

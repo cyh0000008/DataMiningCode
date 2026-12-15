@@ -5,6 +5,14 @@ import numpy as np
 
 
 DELAY_LIMIT_S = 0.250
+DRIVE_RISE_LIMIT_S = 0.350
+DRIVE_FALL_LIMIT_S = 0.300
+
+
+def response_delay_limit(direction, drive=False):
+    if not drive:
+        return DELAY_LIMIT_S
+    return DRIVE_RISE_LIMIT_S if direction > 0 else DRIVE_FALL_LIMIT_S
 BASELINE_S = 0.150
 CONFIRM_S = 0.060
 OBSERVATION_S = 1.0
@@ -57,16 +65,23 @@ def _crossing(time, delta, level, start, end):
 
 def measure_brake_response(time, request, response, active, brake_type, denied, brake_state, epb_state,
                            *, mode="slow"):
+    command = (np.asarray(active) == 1) & (np.asarray(brake_type) == 6) & (
+        np.asarray(denied) == 0) & (np.asarray(request) > 0)
+    normal = command & ((np.asarray(brake_state) == 1) | (np.asarray(epb_state) == 1))
+    return _measure_torque_response(time, request, response, command, normal,
+                                    np.asarray(denied, dtype=float) == 0, mode, drive=False)
+
+
+def measure_drive_response(time, request, response, active, request_status, *, mode="slow"):
+    normal = (np.asarray(active) == 1) & (np.asarray(request_status) == 1)
+    return _measure_torque_response(time, request, response, normal, normal, normal, mode, drive=True)
+
+
+def _measure_torque_response(time, request, response, command, normal, eligible, mode, *, drive):
     if mode not in {"slow", "overshoot", "insufficient"}:
-        raise ValueError(f"Unknown brake response mode: {mode}")
-    time, request, response, active, brake_type, denied, brake_state, epb_state = (
-        np.asarray(values, dtype=float) for values in
-        (time, request, response, active, brake_type, denied, brake_state, epb_state)
-    )
-    command = (active == 1) & (brake_type == 6) & (denied == 0) & (request > 0)
-    normal = command & ((brake_state == 1) | (epb_state == 1))
-    valid = (np.isfinite(time) & np.isfinite(request) & np.isfinite(response)
-             & np.isfinite(denied) & (denied == 0))
+        raise ValueError(f"Unknown torque response mode: {mode}")
+    time, request, response = (np.asarray(values, dtype=float) for values in (time, request, response))
+    valid = np.isfinite(time) & np.isfinite(request) & np.isfinite(response) & eligible
     boundaries = np.flatnonzero(
         ~(valid[1:] & valid[:-1]) | (np.diff(time) > MAX_SAMPLE_GAP_S) | (np.diff(time) <= 0)
     ) + 1
@@ -114,7 +129,7 @@ def measure_brake_response(time, request, response, active, brake_type, denied, 
             if mode != "slow":
                 # Assess the final request level; allow the normal response delay
                 # before judging insufficient torque.
-                settle_s = DELAY_LIMIT_S if mode == "insufficient" else 0.0
+                settle_s = response_delay_limit(direction, drive) if mode == "insufficient" else 0.0
                 first = int(np.searchsorted(t, t[last] + settle_s - 1e-9))
                 last_allowed = min(next_start, int(np.searchsorted(
                     t, t[last] + OBSERVATION_S, side="right",
@@ -123,7 +138,7 @@ def measure_brake_response(time, request, response, active, brake_type, denied, 
                     unavailable += 1
                     continue
                 target = float(q[last])
-                tolerance = max(250.0, 0.10 * target)
+                tolerance = max(200.0, 0.10 * target)
                 sign = 1 if mode == "overshoot" else -1
                 bound = target + sign * tolerance
                 window = slice(first, last_allowed)
