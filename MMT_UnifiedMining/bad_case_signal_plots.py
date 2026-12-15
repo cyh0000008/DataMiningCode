@@ -341,11 +341,12 @@ def problem_annotations(detail: str, pipeline: str, origin: float, plot_range=No
     number = r"([-+]?\d+(?:\.\d+)?)"
     fields = ("time", "min_decel_time", "min_spd_time", "min_jerk_time",
               "max_jerk_time", "max_acc_val_time", "max_accel_time", "max_acc_time_ms",
-              "min_vel_time_ms", "max_vel_time_ms", "ego_car_start_time_ms", "stop_ms")
+              "min_vel_time_ms", "max_vel_time_ms", "ego_car_start_time_ms", "fusion_ttc_time_ms",
+              "stop_ms", "t2_time_ms")
     points = [float(value) / 1000.0 - origin for value in
               re.findall(rf"\[BadPoint\s+time_ms={number}\]", detail)]
     launch_spans = []
-    for entry in re.findall(r"\[([^\[\]]+)\]", detail):
+    for entry in re.findall(r"\[((?:[^\[\]]|\[[^\[\]]*\])+)\]", detail):
         if entry.startswith("GreenLaunch "):
             stamps = dict(re.findall(rf"\b(move_ms|release_ms|end_ms)={number}", entry))
             if {"move_ms", "release_ms", "end_ms"} <= stamps.keys():

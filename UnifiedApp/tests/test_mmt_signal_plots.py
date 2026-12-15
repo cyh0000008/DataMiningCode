@@ -142,6 +142,24 @@ with tempfile.TemporaryDirectory() as folder:
     assert problem_annotations("[Max Acc Dangerous! max_acc_val_time:101000] "
                                "[max_acc_val_time:102000] [BadPoint time_ms=103000]",
                                "topic", 100) == ([], [1., 3.])
+    from unittest.mock import patch
+    import unp_problem_timestamps as unp_times
+    cases = [
+        ("topic", "[GreenLaunch move_ms=1000, release_ms=1000, end_ms=4000]; "
+                  "[BadPoint time_ms=3000]", 3000),
+        ("topic", "[StopFrntObjDis Dangerous! time:2000, stable_window_ms:[3000,4000]]", 2000),
+        ("topic", "[Stop2Go Start Time Dangerous! t0_time_ms:1000, t2_time_ms:3000]", 3000),
+        ("can", "[Scene start=1, end=2, reached=True]; [Scene start=3, end=4, reached=False]", 3000),
+        ("can", "[Event state1_start=1, state2_return=2]; [Event start=1, end=3]", 2000),
+    ]
+    with patch.object(unp_times, "_find_topic_file", return_value="test.txt"), patch.object(
+        unp_times, "_parse_unp_planning_file",
+        return_value=[{"timestamp_ms": stamp} for stamp in (1000, 2000, 3000, 4000)],
+    ):
+        for pipeline, detail, expected in cases:
+            assert unp_times.format_unp_problem_timestamps([detail], [work], pipeline, None) == (
+                f"unp_planning timestamp_ms={expected:.6f}"
+            )
     config_path = work / "config.json"
     raw = {"source_path": str(source), "max_depth": 1, "output_dir": str(work / "out"),
            "report_prefix": "test", "powertrain_type": "PHEV", "bad_case_signal_plots": True,

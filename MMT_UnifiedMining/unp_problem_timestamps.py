@@ -12,13 +12,26 @@ def format_unp_problem_timestamps(details, folders, pipeline_type, can_origin):
     from bad_case_signal_plots import problem_annotations
 
     detail = "; ".join(map(str, details))
-    spans, points = problem_annotations(detail, pipeline_type, 0.0)
-    if pipeline_type == "can":
-        points.extend(start for start, _ in spans)
+    # Chart annotations include scene boundaries. Prefer the metric's explicit problem point.
+    explicit = re.findall(r"\[BadPoint\s+time_ms=([-+]?\d+(?:\.\d+)?)\]", detail)
+    if pipeline_type == "topic":
+        if explicit:
+            points = [float(stamp) / 1000.0 for stamp in explicit]
+        else:
+            # Launch boundaries are useful for plots, but are not problem points.
+            detail = re.sub(r"\[GreenLaunch [^\]]*\]", "", detail)
+            _, points = problem_annotations(detail, pipeline_type, 0.0)
+    else:
+        spans, points = problem_annotations(detail, pipeline_type, 0.0)
         if not points:
-            points.extend(float(value) for value in re.findall(
-                r"\[Scene\s+start=([\d.]+)", detail
-            ))
+            points = [start for start, _ in spans]
+        if not points:
+            for scene in re.findall(r"\[Scene\s+([^\]]+)\]", detail):
+                if re.search(r"\breached=True\b", scene, re.IGNORECASE):
+                    continue
+                start = re.search(r"(?:^|,\s*)start=([\d.]+)", scene)
+                if start:
+                    points.append(float(start.group(1)))
     if not points:
         return "unp_planning timestamp_ms=无法定位（指标未记录问题时刻）"
 
@@ -39,10 +52,9 @@ def format_unp_problem_timestamps(details, folders, pipeline_type, can_origin):
         for frame in frames
     ))
     axis = [time for time, _ in aligned]
-    matches = []
-    for point in sorted(set(points)):
-        frame, _ = _nearest_frame(aligned, axis, point * 1000, MATCH_TOLERANCE_MS)
-        stamp = f"{frame[1]:.6f}" if frame is not None else f"未匹配（问题时刻 {point:.3f}s）"
-        if stamp not in matches:
-            matches.append(stamp)
-    return "unp_planning timestamp_ms=" + "、".join(matches)
+    point = min(points)
+    frame, _ = _nearest_frame(aligned, axis, point * 1000, MATCH_TOLERANCE_MS)
+    if frame is None and pipeline_type == "can" and can_origin is not None and point < can_origin:
+        frame, _ = _nearest_frame(aligned, axis, (can_origin + point) * 1000, MATCH_TOLERANCE_MS)
+    stamp = f"{frame[1]:.6f}" if frame is not None else f"未匹配（问题时刻 {point:.3f}s）"
+    return "unp_planning timestamp_ms=" + stamp
