@@ -30,7 +30,7 @@ def record_fields(vehicle, version, dates, powertrain, interface, kind, aliases)
     end = datetime.strptime(match[2] or match[1], "%Y%m%d").date()
     if end < start:
         raise ValueError("统计结束日期早于开始日期")
-    vehicle = re.sub(r"-(?:ES|EU|TU|UM)\d+[A-Z]+\d+$", "", vehicle.strip(), flags=re.I)
+    vehicle = re.sub(r"-(?:ES|EU|TU|UM|VH)\d+[A-Z]+\d+$", "", vehicle.strip(), flags=re.I)
     return {
         "车型": [aliases.get(vehicle, vehicle)],
         "软件版本": re.sub(r"^ver\s*", "", version.strip(), flags=re.I),

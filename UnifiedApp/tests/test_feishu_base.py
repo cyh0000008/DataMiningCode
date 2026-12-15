@@ -33,6 +33,11 @@ class BaseDeliveryTests(unittest.TestCase):
         self.assertNotIn("KPI报告AI分析图示", fields)
         self.assertNotIn("KPI报告AI分析结果", fields)
 
+    def test_recognizes_vh_vehicle_suffix_without_stripping_model_variant(self):
+        for vehicle, expected in (("NCLB-VH27PV016", "NCLB"), ("358-2", "358-2")):
+            fields = base.record_fields(vehicle, "Ver17", "20261208", "PHEV", "Fx", "j6b", {})
+            self.assertEqual(fields["车型"], [expected])
+
     def test_partial_failure_resumes_same_record_without_reuploading_first(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
