@@ -210,6 +210,38 @@
     ]
   },
   "optional_signals": {
+    "brake_request_active": [
+      "ch4/CAN_CB/SGM_C1UL_CB_CAN_0227/0x0B0_ADSCmd_Ext_0x0B0/signals/IACCBSCE_ACCAct1",
+      "ch2/CAN_CB/SGM_C1UL_CB_CAN_0227/0x0B0_ADSCmd_Ext_0x0B0/signals/IACCBSCE_ACCAct1"
+    ],
+    "brake_request_type": [
+      "ch4/CAN_CB/SGM_C1UL_CB_CAN_0227/0x0B0_ADSCmd_Ext_0x0B0/signals/IACCBSCE_AutBrkTp1",
+      "ch2/CAN_CB/SGM_C1UL_CB_CAN_0227/0x0B0_ADSCmd_Ext_0x0B0/signals/IACCBSCE_AutBrkTp1"
+    ],
+    "brake_request_denied": [
+      "ch3/CAN_PB/SGM_C1UL_PB_CAN_0227/0x044_Auto_BrkSt_0x044/signals/IFSRACCBrkngReqDenied",
+      "ch4/CAN_PB/SGM_C1UL_PB_CAN_0227/0x044_Auto_BrkSt_0x044/signals/IFSRACCBrkngReqDenied",
+      "ch2/CAN_PB/SGM_C1UL_PB_CAN_0227/0x044_Auto_BrkSt_0x044/signals/IFSRACCBrkngReqDenied",
+      "ch1/CAN_PB/SGM_C1UL_PB_CAN_0227/0x044_Auto_BrkSt_0x044/signals/IFSRACCBrkngReqDenied"
+    ],
+    "brake_system_response": [
+      "ch3/CAN_PB/SGM_C1UL_PB_CAN_0227/0x044_Auto_BrkSt_0x044/signals/IBrkSysAutBrkStat",
+      "ch4/CAN_PB/SGM_C1UL_PB_CAN_0227/0x044_Auto_BrkSt_0x044/signals/IBrkSysAutBrkStat",
+      "ch2/CAN_PB/SGM_C1UL_PB_CAN_0227/0x044_Auto_BrkSt_0x044/signals/IBrkSysAutBrkStat",
+      "ch1/CAN_PB/SGM_C1UL_PB_CAN_0227/0x044_Auto_BrkSt_0x044/signals/IBrkSysAutBrkStat"
+    ],
+    "epb_brake_response": [
+      "ch3/CAN_PB/SGM_C1UL_PB_CAN_0227/0x205_EPBSt_0x205/signals/IABRS2_ACCAutBkRqPrBsSt",
+      "ch4/CAN_PB/SGM_C1UL_PB_CAN_0227/0x205_EPBSt_0x205/signals/IABRS2_ACCAutBkRqPrBsSt",
+      "ch2/CAN_PB/SGM_C1UL_PB_CAN_0227/0x205_EPBSt_0x205/signals/IABRS2_ACCAutBkRqPrBsSt",
+      "ch1/CAN_PB/SGM_C1UL_PB_CAN_0227/0x205_EPBSt_0x205/signals/IABRS2_ACCAutBkRqPrBsSt"
+    ],
+    "regen_brake_request_torque": [
+      "ch3/CAN_PB/SGM_C1UL_PB_CAN_0227/0x031_Chassis_Info_0x031/signals/IRegenBrkAxTorqRqst",
+      "ch4/CAN_PB/SGM_C1UL_PB_CAN_0227/0x031_Chassis_Info_0x031/signals/IRegenBrkAxTorqRqst",
+      "ch2/CAN_PB/SGM_C1UL_PB_CAN_0227/0x031_Chassis_Info_0x031/signals/IRegenBrkAxTorqRqst",
+      "ch1/CAN_PB/SGM_C1UL_PB_CAN_0227/0x031_Chassis_Info_0x031/signals/IRegenBrkAxTorqRqst"
+    ],
     "flt1_cutin_flag": [
       "ch4/Eth_Debug_CAN5/PATAC_Acore_Debug_Msg_v0p1p6_Release_0709/0x687_Forward_Looking_Target_1_Res/signals/FLT1_CUTIN_Flag",
       "ch4/Eth_Debug_CAN5/PATAC_Acore_Debug_Msg_v0p1p7_Release_0714/0x687_Forward_Looking_Target_1_Res/signals/FLT1_CUTIN_Flag"

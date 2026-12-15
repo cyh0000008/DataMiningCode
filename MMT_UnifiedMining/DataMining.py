@@ -1187,6 +1187,9 @@ def make_plot_loader(config: UnifiedConfig, metrics_by_pipeline: dict[str, list[
             row["plot_origin_s"] = origin
             from can_unp_gate import UnpActiveGate, requires_unp
             gate = UnpActiveGate(context["context_folder_paths"], origin) if requires_unp(metric.module) else None
+            if hasattr(metric.module, "build_measurement_session"):
+                return can_series(metric.module.build_measurement_session(context),
+                                  list(metric.module.PLOT_SIGNALS), origin)
             return can_series(context["session"], list(getattr(metric.module, "REQUIRED_SIGNALS", [])),
                               origin, unp_gate=gate)
         frames = load_topic_frames_cached(folder)

@@ -1,0 +1,75 @@
+from __future__ import annotations
+
+import numpy as np
+
+from metric_utils import BaseMetric, MetricEvent, result_from_events
+
+
+class BrakeTorqueResponseSlow(BaseMetric):
+    name = "brake_torque_response_slow"
+    mode = "slow"
+    category = "MPI"
+    result_mode = "event_count"
+    inputs = (
+        "control_brake_request_torque", "actual_brake_torque",
+        "brake_request_active", "brake_request_type", "brake_request_denied",
+        "brake_system_response", "epb_brake_response",
+    )
+
+    @property
+    def required_fields(self):
+        mandatory = self.inputs[:5]
+        return mandatory if self.powertrain_type == "ICE" else (*mandatory, "actual_drive_torque")
+
+    def evaluate(self, frame):
+        from mining_common.brake_torque_response import DELAY_LIMIT_S, measure_brake_response
+
+        if not any(frame.has(field) for field in self.inputs[5:]):
+            result = result_from_events(self.name, self.category, frame, 0, [],
+                                        result_mode=self.result_mode)
+            result.status = "SKIPPED"
+            result.details.append("Missing both hydraulic and EPB brake response status signals")
+            return result
+        request, response, *states = (frame.col(field, np.nan) for field in self.inputs)
+        if self.powertrain_type != "ICE":
+            response = response + np.maximum(0.0, -frame.col("actual_drive_torque", np.nan))
+        measurements, unavailable = measure_brake_response(frame.time_s, request, response, *states, mode=self.mode)
+        if self.mode != "slow":
+            events = [
+                MetricEvent(
+                    start_s=item.request_time, end_s=item.response_time,
+                    severity=item.excess_nm,
+                    message="Brake torque outside tolerance by %.1f Nm" % item.excess_nm,
+                    values={"value_time_s": item.response_time, "target_nm": item.target_nm,
+                            "response_nm": item.response_nm, "limit_nm": item.limit_nm,
+                            "direction": item.direction},
+                )
+                for item in measurements if item is not None
+            ]
+        else:
+            events = [
+                MetricEvent(
+                    start_s=item.request_time, end_s=item.response_time,
+                    severity=(item.delay_s - DELAY_LIMIT_S) * 1000,
+                    message="Brake torque response delay %.1f ms" % (item.delay_s * 1000),
+                    values={
+                        "value_time_s": item.response_time,
+                        "delay_ms": item.delay_s * 1000,
+                        "request_crossing_nm": item.request_level,
+                        "response_crossing_nm": item.response_level,
+                        "direction": item.direction,
+                    },
+                )
+                for item in measurements if item.delay_s > DELAY_LIMIT_S + 1e-9
+            ]
+        result = result_from_events(self.name, self.category, frame, len(measurements), events,
+                                    result_mode=self.result_mode)
+        if unavailable:
+            result.details.append("Unassessable brake torque changes: %d" % unavailable)
+            if not measurements:
+                result.status = "SKIPPED"
+        return result
+
+
+def create_metric():
+    return BrakeTorqueResponseSlow()

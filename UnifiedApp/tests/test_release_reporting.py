@@ -155,6 +155,8 @@ print("Loaded metrics:", len(names))
                     thresholds = POWERTRAIN_RELEASE_THRESHOLDS[powertrain][profile]
                     expected_table = dict(zip(names, expected[profile]))
                     expected_table.update({f"{feature}触发关联ACC退出": 2000 for feature in ("ABS", "TCS", "VSE")})
+                    expected_table.update({name: 10 for name in
+                                           ("制动扭矩响应超调", "制动扭矩响应不足", "制动扭矩响应过慢")})
                     expected_table["点刹"] = 80
                     expected_table["刹停顿挫"] = 30
                     expected_table["制动跳变导致的实车加速度抖动"] = 500

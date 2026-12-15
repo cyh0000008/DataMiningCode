@@ -114,6 +114,9 @@ SIGNAL_MAP: dict[str, tuple[str, str, str]] = {
     "Override后顿挫": ("can", "acc_jerkiness_after_override_release", "MPI"),
     "Override后重制动": ("can", "acc_heavy_braking_after_override_release_count", "MPI"),
     "行车断握手": ("can", "acc_lost_arbitration", "MPI"),
+    "制动扭矩响应超调": ("can", "brake_torque_response_overshoot", "MPI"),
+    "制动扭矩响应不足": ("can", "brake_torque_response_insufficient", "MPI"),
+    "制动扭矩响应过慢": ("can", "brake_torque_response_slow", "MPI"),
     "ABS触发关联ACC退出": ("can", "acc_exit_after_abs", "MPI"),
     "TCS触发关联ACC退出": ("can", "acc_exit_after_tcs", "MPI"),
     "VSE触发关联ACC退出": ("can", "acc_exit_after_vse", "MPI"),
@@ -171,6 +174,9 @@ J6B_METRIC_NAMES = frozenset(
         "Override后顿挫",
         "Override后重制动",
         "行车断握手",
+        "制动扭矩响应超调",
+        "制动扭矩响应不足",
+        "制动扭矩响应过慢",
         "ABS触发关联ACC退出",
         "TCS触发关联ACC退出",
         "VSE触发关联ACC退出",
@@ -195,6 +201,9 @@ PROFILE_SIGNAL_MAP_OVERRIDES: dict[str, dict[str, tuple[str, str, str]]] = {
 
 
 METRIC_STANDARDS: dict[str, str] = {
+    "制动扭矩响应超调": "Fx；目标扭矩稳定后1s内，响应持续60ms高于目标+max(250 Nm,10%目标)",
+    "制动扭矩响应不足": "Fx；目标扭矩稳定250ms后，响应持续60ms低于目标−max(250 Nm,10%目标)",
+    "制动扭矩响应过慢": "Fx；同方向请求与响应各自跨越20%变化量，连续确认60ms；响应延迟>250ms计异常，归零后继续观察",
     "ABS触发关联ACC退出": "ABS 激活时 ACC 已激活，且 1 s 内 ACC 退出，按关联退出事件计数",
     "TCS触发关联ACC退出": "TCS 激活时 ACC 已激活，且 1 s 内 ACC 退出，按关联退出事件计数",
     "VSE触发关联ACC退出": "VSE 激活时 ACC 已激活，且 1 s 内 ACC 退出，按关联退出事件计数",
@@ -1984,6 +1993,9 @@ def build_report(
 
     ensure_stop_jerk_row(ws)
     ensure_driving_metric_row(ws, "制动跳变导致的实车加速度抖动")
+    ensure_driving_metric_row(ws, "制动扭矩响应超调")
+    ensure_driving_metric_row(ws, "制动扭矩响应不足")
+    ensure_driving_metric_row(ws, "制动扭矩响应过慢")
     ensure_driving_metric_row(ws, "ABS触发关联ACC退出")
     ensure_driving_metric_row(ws, "TCS触发关联ACC退出")
     ensure_driving_metric_row(ws, "VSE触发关联ACC退出")

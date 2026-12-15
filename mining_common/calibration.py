@@ -30,6 +30,9 @@ def powertrain_threshold(metric, profile, powertrain):
 
 RELEASE_THRESHOLDS = {
     "J6B": {
+        "制动扭矩响应超调": 10,
+        "制动扭矩响应不足": 10,
+        "制动扭矩响应过慢": 10,
         "ABS触发关联ACC退出": 2000,
         "TCS触发关联ACC退出": 2000,
         "VSE触发关联ACC退出": 2000,
@@ -65,6 +68,9 @@ RELEASE_THRESHOLDS = {
         "起步顿挫": 320,
     },
     "MMT": {
+        "制动扭矩响应超调": 10,
+        "制动扭矩响应不足": 10,
+        "制动扭矩响应过慢": 10,
         "ABS触发关联ACC退出": 2000,
         "TCS触发关联ACC退出": 2000,
         "VSE触发关联ACC退出": 2000,

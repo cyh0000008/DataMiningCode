@@ -688,6 +688,22 @@ def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray) -> List
     metric = metric_name.lower()
     panels: List[PlotPanel] = []
 
+    if metric.startswith("brake_torque_response_"):
+        states = signal_lines(frame, mask, [
+            ("IACCBSCE_ACCAct1", "brake_request_active", 1.0, (36, 104, 179), True),
+            ("IACCBSCE_AutBrkTp1", "brake_request_type", 1.0, (14, 116, 144), True),
+            ("IFSRACCBrkngReqDenied", "brake_request_denied", 1.0, (220, 38, 38), True),
+            ("IBrkSysAutBrkStat", "brake_system_response", 1.0, (249, 115, 22), True),
+            ("IABRS2_ACCAutBkRqPrBsSt", "epb_brake_response", 1.0, (126, 34, 206), True),
+        ])
+        if states:
+            panels.append(PlotPanel("制动请求与响应状态", "enum", states))
+        regen = signal_lines(frame, mask, [
+            ("IRegenBrkAxTorqRqst", "regen_brake_request_torque", 1.0, (14, 116, 144), False),
+        ])
+        if regen:
+            panels.append(PlotPanel("再生制动扭矩请求", "Nm", regen))
+
     t = frame.time_s
     acceleration = frame.col("acceleration", np.nan).astype(float)
     acc_lines = signal_lines(frame, mask, [
