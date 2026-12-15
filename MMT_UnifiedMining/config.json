@@ -45,6 +45,7 @@
         "PPEI_Engine_Torque_Status_4_08D_M.IActAxleTrqV",
         "PPEI_Chassis_General_Status_2.ICSTBATS_TrqVl",
         "PPEI_Chassis_General_Status_2.ICSTBATS_TrqVlV",
+        "PPEI_Chassis_General_Data_3_0AC_M.IABSAtv",
         "PPEI_Chassis_General_Data_3_0AC_M.ITCSysAtv",
         "PPEI_Chassis_General_Data_3_0AC_M.IVSEAct"
       ]

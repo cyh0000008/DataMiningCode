@@ -30,6 +30,9 @@ def powertrain_threshold(metric, profile, powertrain):
 
 RELEASE_THRESHOLDS = {
     "J6B": {
+        "ABS触发关联ACC退出": 2000,
+        "TCS触发关联ACC退出": 2000,
+        "VSE触发关联ACC退出": 2000,
         "刹停顿挫": 30,
         "制动跳变导致的实车加速度抖动": 500,
         "起步最大加速度": 30,
@@ -62,6 +65,9 @@ RELEASE_THRESHOLDS = {
         "起步顿挫": 320,
     },
     "MMT": {
+        "ABS触发关联ACC退出": 2000,
+        "TCS触发关联ACC退出": 2000,
+        "VSE触发关联ACC退出": 2000,
         "刹停顿挫": 30,
         "制动跳变导致的实车加速度抖动": 500,
         "起步最大加速度": 30,

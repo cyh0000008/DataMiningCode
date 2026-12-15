@@ -53,9 +53,6 @@ class ReleaseReportingTests(unittest.TestCase):
             "apa_lost_arbitration": "泊车断握手",
             "apa_parking_completion_count": "泊车完成",
             "apa_parking_rollback_count": "泊车溜车",
-            "acc_exit_after_abs": "ABS触发关联ACC退出",
-            "acc_exit_after_tcs": "TCS触发关联ACC退出",
-            "acc_exit_after_vse": "VSE触发关联ACC退出",
         }
         retired.update({
             f"driving_uninterfered_accel_{measure}_{band}": f"{label}（{speed}）"
@@ -118,7 +115,8 @@ assert "abs_activation_count" not in names, names
 assert "acc_brake_rapid_toggle_decel_jump_count" not in names, names
 if sys.argv[1] == "MMT":
     assert not any(name.startswith("apa_") for name in names), names
-assert not any(name.startswith(("acc_exit_after_", "driving_uninterfered_accel_")) for name in names), names
+assert {"acc_exit_after_abs", "acc_exit_after_tcs", "acc_exit_after_vse"} <= names, names
+assert not any(name.startswith("driving_uninterfered_accel_") for name in names), names
 assert "acc_lost_arbitration" in names, names
 assert "tcs_activation_count" not in names and "vse_activation_count" not in names, names
 assert "follow_stop_min_jerk" in names, names
@@ -156,6 +154,7 @@ print("Loaded metrics:", len(names))
                 with self.subTest(powertrain=powertrain, profile=profile):
                     thresholds = POWERTRAIN_RELEASE_THRESHOLDS[powertrain][profile]
                     expected_table = dict(zip(names, expected[profile]))
+                    expected_table.update({f"{feature}触发关联ACC退出": 2000 for feature in ("ABS", "TCS", "VSE")})
                     expected_table["点刹"] = 80
                     expected_table["刹停顿挫"] = 30
                     expected_table["制动跳变导致的实车加速度抖动"] = 500

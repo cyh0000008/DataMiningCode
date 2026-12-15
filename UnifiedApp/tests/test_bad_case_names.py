@@ -47,7 +47,7 @@ with tempfile.TemporaryDirectory() as folder:
         f"driving_uninterfered_accel_{measure}_{band}"
         for measure in ("max_acc", "avg_acc", "accel_build_time")
         for band in ("0_30", "30_60", "60_90", "90_plus")
-    ) + tuple(f"acc_exit_after_{feature}" for feature in ("abs", "tcs", "vse"))
+    )
     assert not set(excluded).intersection(METRIC_DISPLAY_NAMES)
     names = retained + excluded
     if profile == "J6B":

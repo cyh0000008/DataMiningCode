@@ -1,6 +1,7 @@
 BRAKE_INTERFACES = ("Fx", "Ax")
 AX_METRICS = frozenset({"stop_jerk", "acc_brake_rapid_toggle_decel_jump_count"})
 SHARED_METRICS = frozenset({
+    "acc_exit_after_abs", "acc_exit_after_tcs", "acc_exit_after_vse",
     "acc_torque_jerkiness_count", "acc_jerkiness", "acc_jerkiness_after_override_release",
     "acc_override_brake_request_jerkiness", "acc_start_no_override_jerkiness",
     "stop2go_max_acc", "stop2go_max_jerk", "stop2go_start_time", "stop2go_max_acc_time",

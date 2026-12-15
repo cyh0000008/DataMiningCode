@@ -336,7 +336,8 @@ def problem_annotations(detail: str, pipeline: str, origin: float, plot_range=No
             shift = offset(start, end)
             spans.append((start - shift, end - shift))
         transition_times = re.findall(r"\[Event\s+state1_start=[\d.]+,\s*state2_return=([\d.]+)", detail)
-        points = [float(time) for time in transition_times]
+        exit_times = re.findall(r"\[Event\s+trigger_time=[\d.]+,\s*acc_exit_time=([\d.]+)", detail)
+        points = [float(time) for time in transition_times + exit_times]
         return spans, [point - offset(point, point) for point in points]
     number = r"([-+]?\d+(?:\.\d+)?)"
     fields = ("time", "min_decel_time", "min_spd_time", "min_jerk_time",

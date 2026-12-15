@@ -114,6 +114,9 @@ SIGNAL_MAP: dict[str, tuple[str, str, str]] = {
     "Override后顿挫": ("can", "acc_jerkiness_after_override_release", "MPI"),
     "Override后重制动": ("can", "acc_heavy_braking_after_override_release_count", "MPI"),
     "行车断握手": ("can", "acc_lost_arbitration", "MPI"),
+    "ABS触发关联ACC退出": ("can", "acc_exit_after_abs", "MPI"),
+    "TCS触发关联ACC退出": ("can", "acc_exit_after_tcs", "MPI"),
+    "VSE触发关联ACC退出": ("can", "acc_exit_after_vse", "MPI"),
     "进Override后顿挫": ("can", "acc_override_brake_request_jerkiness", "MPI"),
     "起步顿挫": ("can", "acc_start_no_override_jerkiness", "MPI"),
 }
@@ -168,6 +171,9 @@ J6B_METRIC_NAMES = frozenset(
         "Override后顿挫",
         "Override后重制动",
         "行车断握手",
+        "ABS触发关联ACC退出",
+        "TCS触发关联ACC退出",
+        "VSE触发关联ACC退出",
         "进Override后顿挫",
         "起步顿挫",
     }
@@ -189,6 +195,10 @@ PROFILE_SIGNAL_MAP_OVERRIDES: dict[str, dict[str, tuple[str, str, str]]] = {
 
 
 METRIC_STANDARDS: dict[str, str] = {
+    "ABS触发关联ACC退出": "ABS 激活时 ACC 已激活，且 1 s 内 ACC 退出，按关联退出事件计数",
+    "TCS触发关联ACC退出": "TCS 激活时 ACC 已激活，且 1 s 内 ACC 退出，按关联退出事件计数",
+    "VSE触发关联ACC退出": "VSE 激活时 ACC 已激活，且 1 s 内 ACC 退出，按关联退出事件计数",
+
     "制动跳变导致的实车加速度抖动": "ACC active且无override；AutoBrake 2→1→2，中间态≤0.10s，随后1s加速度极差>2.0m/s²",
     "刹停顿挫": "刹停前最多8s；实际加速度经Z轴自适应双向低通（7→6→5→4Hz）及0.4s稳健二次拟合jerk；稳定换向各≥3点且|jerk|>0.8；候选>0.5~4s；1s内峰谷差≥0.75m/s²；转折两侧0.45s内各变化≥0.30m/s²",
     "起步最大加速度": "1.0~3.0m/s2",
@@ -229,6 +239,10 @@ METRIC_STANDARDS: dict[str, str] = {
 # J6B 专用标准只覆盖当前模板已有指标；不额外引入 J6B_UnifiedMining
 # filters 中存在但模板未放入的指标。
 J6B_METRIC_STANDARDS: dict[str, str] = {
+    "ABS触发关联ACC退出": "ABS 激活时 ACC 已激活，且 1 s 内 ACC 退出，按关联退出事件计数",
+    "TCS触发关联ACC退出": "TCS 激活时 ACC 已激活，且 1 s 内 ACC 退出，按关联退出事件计数",
+    "VSE触发关联ACC退出": "VSE 激活时 ACC 已激活，且 1 s 内 ACC 退出，按关联退出事件计数",
+
     "弯道限速最大减速度": ">=-2.5m/s2",
     "弯道限速减速舒适性": ">=-2.5m/s3",
     "坡道稳速抖动": "速度波动<=1m/s",
@@ -1524,7 +1538,6 @@ def insert_powertrain_header(ws, powertrain_type: str, label: str = "动力形�
 def remove_retired_metric_rows(ws, report_profile: str) -> None:
     retired = {
         "TCS激活", "VSE激活",
-        "ABS触发关联ACC退出", "TCS触发关联ACC退出", "VSE触发关联ACC退出",
     }
     retired.update(
         normalize(f"{measure}（{band}）")
@@ -1788,8 +1801,7 @@ def choose_report_profile(value: str | None) -> str:
     return REPORT_PROFILE_MMT
 
 
-def ensure_brake_jump_row(ws):
-    name = "制动跳变导致的实车加速度抖动"
+def ensure_driving_metric_row(ws, name):
     if any(normalize(ws.cell(r, 2).value) == name for r in range(1, ws.max_row + 1)):
         return
     row = max(r for r in range(1, ws.max_row + 1) if ws.cell(r, 2).value) + 1
@@ -1971,7 +1983,10 @@ def build_report(
     ws = wb[SUMMARY_SHEET]
 
     ensure_stop_jerk_row(ws)
-    ensure_brake_jump_row(ws)
+    ensure_driving_metric_row(ws, "制动跳变导致的实车加速度抖动")
+    ensure_driving_metric_row(ws, "ABS触发关联ACC退出")
+    ensure_driving_metric_row(ws, "TCS触发关联ACC退出")
+    ensure_driving_metric_row(ws, "VSE触发关联ACC退出")
     remove_retired_metric_rows(ws, report_profile)
     write_top_headers(ws, base_info, target_info)
     hidden_rows = hide_unmapped_template_rows(

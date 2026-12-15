@@ -26,8 +26,9 @@ from CompareKPI_United.mpi_cpi_compare import (
 from metric_display_names import metric_display_name
 
 profile = sys.argv[1]
-names = ("follow_stop_min_jerk", "acc_lost_arbitration")
-input_names = names + tuple(f"acc_exit_after_{feature}" for feature in ("abs", "tcs", "vse")) + tuple(
+names = ("follow_stop_min_jerk", "acc_lost_arbitration",
+         "acc_exit_after_abs", "acc_exit_after_tcs", "acc_exit_after_vse")
+input_names = names + tuple(
     f"driving_uninterfered_accel_{measure}_{band}"
     for measure in ("max_acc", "avg_acc", "accel_build_time")
     for band in ("0_30", "30_60", "60_90", "90_plus")
