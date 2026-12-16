@@ -346,7 +346,11 @@ def problem_annotations(detail: str, pipeline: str, origin: float, plot_range=No
             spans.append((start - shift, end - shift))
         transition_times = re.findall(r"\[Event\s+state1_start=[\d.]+,\s*state2_return=([\d.]+)", detail)
         exit_times = re.findall(r"\[Event\s+trigger_time=[\d.]+,\s*acc_exit_time=([\d.]+)", detail)
-        points = [float(time) for time in transition_times + exit_times]
+        torque_times = re.findall(
+            r"\[Event\s+start=[\d.]+,\s*end=([\d.]+),\s*(?:delay_ms|target_nm)=",
+            detail,
+        )
+        points = [float(time) for time in transition_times + exit_times + torque_times]
         return spans, [point - offset(point, point) for point in points]
     number = r"([-+]?\d+(?:\.\d+)?)"
     fields = ("time", "min_decel_time", "min_spd_time", "min_jerk_time",
@@ -386,11 +390,11 @@ def plot_font() -> ImageFont.ImageFont:
 
 
 def draw_overview(series: list[PlotSeries], title: str, spans: list[tuple[float, float]], path: Path,
-                  markers=()) -> None:
+                  markers=(), *, problem_label=None) -> None:
     if len(series) > 18:
         for index, start_index in enumerate(range(0, len(series), 18), 1):
             page_path = path if index == 1 else path.with_name(f"{path.stem}_page{index:02d}.png")
-            draw_overview(series[start_index:start_index + 18], f"{title} | page {index}", spans, page_path, markers)
+            draw_overview(series[start_index:start_index + 18], f"{title} | page {index}", spans, page_path, markers, problem_label=problem_label)
         return
     available = [item for item in series if np.count_nonzero(
         np.isfinite(item.time_s) & np.isfinite(item.values)) >= 2]
@@ -428,10 +432,15 @@ def draw_overview(series: list[PlotSeries], title: str, spans: list[tuple[float,
         for a, b in spans:
             if b >= start and a <= end:
                 draw.rectangle((x(max(a, start)), top, x(min(b, end)), bottom), fill="#ffe5d4")
-        marked_times = sorted({*markers, *(time for span in spans for time in span)})
+        marked_times = sorted(set(markers) if problem_label else {
+            *markers, *(time for span in spans for time in span),
+        })
         for when in marked_times:
             if start <= when <= end:
                 draw.line((x(when), top, x(when), bottom), fill="#dc5050", width=2)
+                if problem_label:
+                    draw.text((min(x(when) + 4, right - 150), top + 3),
+                              f"{problem_label} {when:.3f}s", font=font, fill="#a62929")
         for tick in range(5):
             value = low + (high - low) * tick / 4
             draw.text((5, y(value) - 8), f"{value:.2f}", font=font, fill="#536176")
@@ -510,7 +519,14 @@ def embed_plots(sheet: Any, rows: list[dict], load_series: Callable[[dict], tupl
                     for key, label in (("old_limit", "Previous limit"), ("new_limit", "Dynamic limit")):
                         if key in fields:
                             series.insert(1, PlotSeries(label, "m/s2", axis, np.full(2, float(fields[key]))))
-            draw_overview(series, f"{row['output_prefix']} | {Path(row['folder_path']).name}", spans, path, markers)
+            metric_name = row.get("metric_name", "")
+            problem_label = None
+            if metric_name.startswith(("drive_torque_response_", "brake_torque_response_")):
+                problem_label = "响应异常"
+            elif metric_name in {"acc_exit_after_abs", "acc_exit_after_tcs", "acc_exit_after_vse"}:
+                problem_label = "ACC退出"
+            draw_overview(series, f"{row['output_prefix']} | {Path(row['folder_path']).name}",
+                          spans, path, markers, problem_label=problem_label)
             image = ExcelImage(path)
             scale = min(880 / image.width, 520 / image.height)
             image.width *= scale

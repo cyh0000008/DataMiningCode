@@ -545,6 +545,12 @@ def draw_plot_header(draw: ImageDraw.ImageDraw, fonts: FontSet, case: CaseRow, w
 
 
 def evidence_markers(case: CaseRow) -> List[Tuple[str, float]]:
+    if case.metric_name.startswith(("drive_torque_response_", "brake_torque_response_")):
+        timestamp = as_float(case.values.get("value_time_s"))
+        return [("响应异常", case.end_s if timestamp is None else timestamp)]
+    if case.metric_name in {"acc_exit_after_abs", "acc_exit_after_tcs", "acc_exit_after_vse"}:
+        timestamp = as_float(case.values.get("acc_exit_time_s"))
+        return [("ACC退出", case.end_s if timestamp is None else timestamp)]
     labels = {
         "value_time_s": "判定值时刻",
         "shadow_risk_time_s": "风险出现时刻",
@@ -687,6 +693,17 @@ def build_evidence_panel(frame: SignalFrame, case: CaseRow, mask: np.ndarray) ->
 def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray, *, powertrain_type=None) -> List[PlotPanel]:
     metric = metric_name.lower()
     panels: List[PlotPanel] = []
+
+    trigger_signals = {"acc_exit_after_abs": ("ABS", "abs_active"),
+                       "acc_exit_after_tcs": ("TCS", "tcs_active"),
+                       "acc_exit_after_vse": ("VSE", "vse_active")}
+    if metric in trigger_signals:
+        label, field = trigger_signals[metric]
+        states = signal_lines(frame, mask, [
+            ("IACCAct376", "acc_active", 1.0, (36, 104, 179), True),
+            (label + " 激活", field, 1.0, (249, 115, 22), True),
+        ])
+        return [PlotPanel("状态：功能激活与 ACC 退出", "enum", states)] if states else []
 
     if metric.startswith("drive_torque_response_"):
         torque = signal_lines(frame, mask, [
@@ -1032,7 +1049,7 @@ def draw_panel(
             continue
         x = x_scale(timestamp, t, plot_x0, plot_x1)
         draw.line((x, plot_y0, x, plot_y1), fill=(190, 24, 45), width=1)
-        if panel.thresholds or panel.title.startswith("状态"):
+        if panel.thresholds or panel.title.startswith("状态") or label in {"响应异常", "ACC退出"}:
             draw.text((min(x + 2, plot_x1 - 170), plot_y0 + 2 + (index % 2) * 14),
                       "%s %.3fs" % (label, timestamp), fill=(190, 24, 45), font=fonts.small)
 

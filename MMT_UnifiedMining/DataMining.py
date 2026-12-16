@@ -1195,7 +1195,9 @@ def make_plot_loader(config: UnifiedConfig, metrics_by_pipeline: dict[str, list[
                 return can_series(metric.module.build_measurement_session(context),
                                   signals, origin, include_common=False)
             return can_series(context["session"], list(getattr(metric.module, "REQUIRED_SIGNALS", [])),
-                              origin, unp_gate=gate)
+                              origin, unp_gate=gate, include_common=metric.name not in {
+                                  "acc_exit_after_abs", "acc_exit_after_tcs", "acc_exit_after_vse",
+                              })
         frames = load_topic_frames_cached(folder)
         timestamps = [extract_frame_timestamp_ms(frame) for frame in frames]
         valid = [timestamp for timestamp in timestamps if timestamp is not None]
