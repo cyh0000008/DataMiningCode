@@ -9,10 +9,10 @@ def test_delayed_release_is_measured_after_request_has_returned_to_zero():
     time = np.arange(0, 4, .01)
     request = np.where((time >= .5) & (time < 2), 200, 0)
     response = np.where((time >= .65) & (time < 2.31), 140, 0)
-    active = request > 0
+    active = time >= .5
     measured, unavailable = measure_brake_response(
         time, request, response, active, 6 * active, np.zeros_like(time),
-        active, np.zeros_like(time),
+        request > 0, np.zeros_like(time),
     )
 
     assert unavailable == 0
@@ -23,6 +23,23 @@ def test_delayed_release_is_measured_after_request_has_returned_to_zero():
     np.testing.assert_allclose([item.delay_s for item in measured], [.15, .31])
 
 
+def test_brake_gate_loss_at_release_prevents_overshoot_case():
+    time = np.arange(0, 4, .01)
+    request = np.where((time >= .5) & (time < 2), 1000, 0)
+    response = np.where((time >= .65) & (time < 2.31), 900, 0)
+    one = np.ones_like(time)
+    zero = np.zeros_like(time)
+    for active, brake_type, denied in (
+        (time < 2, one * 6, zero),
+        (one, np.where(time < 2, 6, 1), zero),
+        (one, one * 6, time >= 2),
+    ):
+        measured, _ = measure_brake_response(
+            time, request, response, active, brake_type, denied, request > 0, zero, mode="overshoot",
+        )
+        assert measured == [None]
+
+
 def test_constant_request_does_not_generate_a_delay_event():
     time = np.arange(0, 2, .01)
     measured, unavailable = measure_brake_response(
@@ -31,6 +48,17 @@ def test_constant_request_does_not_generate_a_delay_event():
         np.ones_like(time), np.zeros_like(time),
     )
     assert (measured, unavailable) == ([], 0)
+
+
+def test_drive_gate_loss_during_response_cuts_observation_for_all_modes():
+    time = np.arange(0, 2, .01)
+    request = np.where(time >= .5, 1000, 0)
+    response = np.where(time >= .85, 1250, 0)
+    one = np.ones_like(time)
+    for active, status in ((time < .7, one), (one, np.where(time < .7, 1, 2))):
+        for mode in ("slow", "overshoot", "insufficient"):
+            measured, _ = measure_drive_response(time, request, response, active, status, mode=mode)
+            assert not any(item is not None for item in measured)
 
 
 def test_deviation_uses_absolute_floor_and_relative_tolerance():

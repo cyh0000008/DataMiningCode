@@ -69,11 +69,11 @@ def _crossing(time, delta, level, start, end):
 
 def measure_brake_response(time, request, response, active, brake_type, denied, brake_state, epb_state,
                            *, mode="slow"):
-    command = (np.asarray(active) == 1) & (np.asarray(brake_type) == 6) & (
-        np.asarray(denied) == 0) & (np.asarray(request) > 0)
+    eligible = (np.asarray(active) == 1) & (np.asarray(brake_type) == 6) & (np.asarray(denied) == 0)
+    command = eligible & (np.asarray(request) > 0)
     normal = command & ((np.asarray(brake_state) == 1) | (np.asarray(epb_state) == 1))
     return _measure_torque_response(time, request, response, command, normal,
-                                    np.asarray(denied, dtype=float) == 0, mode, drive=False)
+                                    np.asarray(denied) == 0, mode, drive=False, observation_gate=eligible)
 
 
 def measure_drive_response(time, request, response, active, request_status, *, mode="slow"):
@@ -81,7 +81,8 @@ def measure_drive_response(time, request, response, active, request_status, *, m
     return _measure_torque_response(time, request, response, normal, normal, normal, mode, drive=True)
 
 
-def _measure_torque_response(time, request, response, command, normal, eligible, mode, *, drive):
+def _measure_torque_response(time, request, response, command, normal, eligible, mode, *, drive,
+                             observation_gate=None):
     if mode not in {"slow", "overshoot", "insufficient"}:
         raise ValueError(f"Unknown torque response mode: {mode}")
     time, request, response = (np.asarray(values, dtype=float) for values in (time, request, response))
@@ -96,6 +97,7 @@ def _measure_torque_response(time, request, response, command, normal, eligible,
             continue
         t, q, r = time[indices], request[indices], response[indices]
         is_command, is_normal = command[indices], normal[indices]
+        gate_breaks = np.flatnonzero(~observation_gate[indices]) if observation_gate is not None else []
         edges = np.flatnonzero(np.abs(np.diff(q)) >= 1.0) + 1
         if not edges.size:
             continue
@@ -109,6 +111,11 @@ def _measure_torque_response(time, request, response, command, normal, eligible,
             if start - base < 3 or t[start - 1] - t[base] < CONFIRM_S:
                 continue
             next_start = int(runs[ordinal + 1][0]) if ordinal + 1 < len(runs) else len(t)
+            gate_break = np.searchsorted(gate_breaks, start)
+            if gate_break < len(gate_breaks):
+                next_start = min(next_start, int(gate_breaks[gate_break]))
+            if last >= next_start:
+                continue
             if direction > 0:
                 confirmation_end = min(next_start, np.searchsorted(
                     t, t[start] + OBSERVATION_S, side="right",
