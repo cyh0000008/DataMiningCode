@@ -705,6 +705,15 @@ def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray, *, powe
         ])
         return [PlotPanel("状态：功能激活与 ACC 退出", "enum", states)] if states else []
 
+    if metric.startswith(("drive_torque_response_", "brake_torque_response_")):
+        for title, unit, spec in (
+            ("自车车速", "km/h", ("IVehSpdAvgDrvn_1", "ego_speed", 1.0, (36, 104, 179), False)),
+            ("原始纵向加速度", "m/s2", ("原始纵向加速度", "plot_raw_acceleration", 1.0, (129, 141, 155), False)),
+        ):
+            lines = signal_lines(frame, mask, [spec])
+            if lines:
+                panels.append(PlotPanel(title, unit, lines))
+
     if metric.startswith("drive_torque_response_"):
         torque = signal_lines(frame, mask, [
             ("IACCATC_AxlTrqRq", "control_drive_request_torque", 1.0, (36, 104, 179), False),

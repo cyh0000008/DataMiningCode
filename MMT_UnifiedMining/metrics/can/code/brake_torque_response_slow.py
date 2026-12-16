@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from signal_lib import FolderSession
+from signal_lib import FolderSession, LONGITUDINAL_ACCELERATION_SIGNAL
 
 
 METRIC_CATEGORY = "MPI"
@@ -18,7 +18,11 @@ STATES = (
     "Automatic_Braking_Status_044_M.IBrkSysAutBrkStat",
     "Electric_Park_Brake_Status.IABRS2_ACCAutBkRqPrBsSt",
 )
-PLOT_SIGNALS = (REQUEST, HYDRAULIC, AXLE, HYDRAULIC_VALID, AXLE_VALID, *STATES,
+MOTION_PLOT_SIGNALS = (
+    "PPEI_Vehicle_Speed_and_Distance_209_M1.IVehSpdAvgDrvn_1",
+    LONGITUDINAL_ACCELERATION_SIGNAL,
+)
+PLOT_SIGNALS = (*MOTION_PLOT_SIGNALS, REQUEST, HYDRAULIC, AXLE, HYDRAULIC_VALID, AXLE_VALID, *STATES,
                 "PPEI_Chassis_General_Data_1_031_M.IRegenBrkAxTorqRqst")
 
 
@@ -27,7 +31,7 @@ DRIVE_STATES = (
     "PPEI_Adaptive_Cruise_Axl_Trq_Req_194_M.IACCATC_ACCAct",
     "PPEI_Propulsion_General_Data_1_0C2_M.IACCATCS_RqStat",
 )
-DRIVE_PLOT_SIGNALS = (DRIVE_REQUEST, AXLE, AXLE_VALID, *DRIVE_STATES)
+DRIVE_PLOT_SIGNALS = (*MOTION_PLOT_SIGNALS, DRIVE_REQUEST, AXLE, AXLE_VALID, *DRIVE_STATES)
 
 
 def build_measurement_session(context, signals=PLOT_SIGNALS):

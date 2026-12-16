@@ -93,6 +93,10 @@ def can_series(session: Any, required_signals: list[str], origin: float,
         signal = name.rsplit(".", 1)[-1]
         if include_common:
             label, unit = CAN_SIGNALS.get(name, (signal, "raw"))
+        elif name == LONGITUDINAL_ACCELERATION_SIGNAL:
+            label, unit = "Raw longitudinal acceleration", "m/s2"
+        elif signal == "IVehSpdAvgDrvn_1":
+            label, unit = "Vehicle speed", "km/h"
         else:
             label = signal
             unit = "Nm" if signal in {
@@ -105,7 +109,7 @@ def can_series(session: Any, required_signals: list[str], origin: float,
             axis = t[(t >= gate_range[0]) & (t <= gate_range[1])]
             unp = np.asarray(unp_gate.states(axis.tolist()), dtype=float)
             series.append(PlotSeries("Topic UNP on", "state", axis - origin, unp))
-        if name == LONGITUDINAL_ACCELERATION_SIGNAL and len(t) >= 2:
+        if include_common and name == LONGITUDINAL_ACCELERATION_SIGNAL and len(t) >= 2:
             filtered_t, filtered = session.get_signal_slice(name, t[0], t[-1])
             filtered_t = np.asarray(filtered_t, dtype=float)
             filtered = np.asarray(filtered, dtype=float)
