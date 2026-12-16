@@ -1188,8 +1188,12 @@ def make_plot_loader(config: UnifiedConfig, metrics_by_pipeline: dict[str, list[
             from can_unp_gate import UnpActiveGate, requires_unp
             gate = UnpActiveGate(context["context_folder_paths"], origin) if requires_unp(metric.module) else None
             if hasattr(metric.module, "build_measurement_session"):
+                signals = list(metric.module.PLOT_SIGNALS)
+                if pipeline.powertrain_type == "ICE" and metric.name.startswith("brake_torque_response_"):
+                    electric = {"IActAxleTrq", "IActAxleTrqV", "IRegenBrkAxTorqRqst"}
+                    signals = [signal for signal in signals if signal.rsplit(".", 1)[-1] not in electric]
                 return can_series(metric.module.build_measurement_session(context),
-                                  list(metric.module.PLOT_SIGNALS), origin)
+                                  signals, origin, include_common=False)
             return can_series(context["session"], list(getattr(metric.module, "REQUIRED_SIGNALS", [])),
                               origin, unp_gate=gate)
         frames = load_topic_frames_cached(folder)

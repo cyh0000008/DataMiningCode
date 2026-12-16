@@ -72,11 +72,12 @@ def _sample_torque(session, name, valid_signal, axis, max_gap):
 
 def run_brake_response(folder_context, mode, *, drive=False):
     from mining_common.brake_torque_response import (
-        MAX_SAMPLE_GAP_S, measure_brake_response, measure_drive_response, response_delay_limit,
+        MAX_SAMPLE_GAP_S, measure_brake_response, measure_drive_response, slow_response_limit,
     )
 
     session = build_measurement_session(folder_context, DRIVE_PLOT_SIGNALS if drive else PLOT_SIGNALS)
-    electric = folder_context["powertrain_type"] != "ICE"
+    powertrain_type = folder_context["powertrain_type"]
+    electric = powertrain_type != "ICE"
     required = [DRIVE_REQUEST, AXLE, *DRIVE_STATES] if drive else [REQUEST, HYDRAULIC, *STATES[:3]]
     if electric and not drive:
         required.append(AXLE)
@@ -116,10 +117,10 @@ def run_brake_response(folder_context, mode, *, drive=False):
             details.append(f"{prefix}无法评估的{torque_label}扭矩变化 {unavailable} 次")
         return bool(bad), details, stats
 
-    bad = [item for item in measured if item.delay_s > response_delay_limit(item.direction, drive) + 1e-9]
+    bad = [item for item in measured if item.delay_s > slow_response_limit(item.direction, drive, powertrain_type) + 1e-9]
     stats.update({
         "All Case Count": len(measured), "Bad Case": len(bad),
-        "Severity Score": max(((item.delay_s - response_delay_limit(item.direction, drive)) * 1000 for item in bad), default=0.0),
+        "Severity Score": max(((item.delay_s - slow_response_limit(item.direction, drive, powertrain_type)) * 1000 for item in bad), default=0.0),
     })
     details = [
         f"[Event start={item.request_time:.6f}, end={item.response_time:.6f}, "

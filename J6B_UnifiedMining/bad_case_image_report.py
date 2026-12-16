@@ -293,7 +293,7 @@ def generate_report_with_images(
             try:
                 frame = frame_cache.get(case.source_path, case.end_s)
                 image_path = temp_dir / ("case_%04d.png" % index)
-                draw_case_plot(frame, case, image_path)
+                draw_case_plot(frame, case, image_path, powertrain_type=frame_cache.config.get("powertrain_type"))
                 add_image_to_sheet(sheet, case.row_index, image_col, image_path)
                 full_image = plot_dir / image_path.name
                 shutil.copy2(image_path, full_image)
@@ -456,7 +456,7 @@ def style_output_workbook(sheet: Any, image_col: int) -> None:
             sheet.cell(row=row, column=col).alignment = Alignment(vertical="center", wrap_text=True)
 
 
-def draw_case_plot(frame: SignalFrame, case: CaseRow, output_path: Path) -> None:
+def draw_case_plot(frame: SignalFrame, case: CaseRow, output_path: Path, *, powertrain_type=None) -> None:
     if frame.length < 2:
         raise ValueError("H5 信号长度不足")
     t = frame.time_s.astype(float)
@@ -469,7 +469,7 @@ def draw_case_plot(frame: SignalFrame, case: CaseRow, output_path: Path) -> None
     if int(np.sum(mask)) < 2:
         raise ValueError("case 附近可绘制采样点不足")
 
-    panels = build_panels(frame, case.metric_name, mask)
+    panels = build_panels(frame, case.metric_name, mask, powertrain_type=powertrain_type)
     if not panels:
         raise ValueError("没有可绘制的关键信号")
 
@@ -684,19 +684,35 @@ def build_evidence_panel(frame: SignalFrame, case: CaseRow, mask: np.ndarray) ->
     )
 
 
-def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray) -> List[PlotPanel]:
+def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray, *, powertrain_type=None) -> List[PlotPanel]:
     metric = metric_name.lower()
     panels: List[PlotPanel] = []
 
     if metric.startswith("drive_torque_response_"):
+        torque = signal_lines(frame, mask, [
+            ("IACCATC_AxlTrqRq", "control_drive_request_torque", 1.0, (36, 104, 179), False),
+            ("IActAxleTrq", "actual_drive_torque", 1.0, (249, 115, 22), False),
+        ])
+        if torque:
+            panels.append(PlotPanel("驱动扭矩请求与响应", "Nm", torque))
         states = signal_lines(frame, mask, [
             ("IACCATC_ACCAct", "drive_request_active", 1.0, (36, 104, 179), True),
             ("IACCATCS_RqStat", "acc_request_state", 1.0, (14, 116, 144), True),
         ])
         if states:
             panels.append(PlotPanel("驱动扭矩请求状态", "enum", states))
+        return panels
 
     if metric.startswith("brake_torque_response_"):
+        torque = signal_lines(frame, mask, [
+            ("IACCBSCE_ACCTrq1", "control_brake_request_torque", 1.0, (36, 104, 179), False),
+            ("ICSTBATS_TrqVl", "actual_brake_torque", 1.0, (249, 115, 22), False),
+            ("IActAxleTrq", "actual_drive_torque", 1.0, (126, 34, 206), False),
+        ])
+        if powertrain_type == "ICE":
+            torque = [line for line in torque if line.label != "IActAxleTrq"]
+        if torque:
+            panels.append(PlotPanel("制动扭矩请求与响应分量", "Nm", torque))
         states = signal_lines(frame, mask, [
             ("IACCBSCE_ACCAct1", "brake_request_active", 1.0, (36, 104, 179), True),
             ("IACCBSCE_AutBrkTp1", "brake_request_type", 1.0, (14, 116, 144), True),
@@ -709,8 +725,9 @@ def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray) -> List
         regen = signal_lines(frame, mask, [
             ("IRegenBrkAxTorqRqst", "regen_brake_request_torque", 1.0, (14, 116, 144), False),
         ])
-        if regen:
+        if regen and powertrain_type != "ICE":
             panels.append(PlotPanel("再生制动扭矩请求", "Nm", regen))
+        return panels
 
     t = frame.time_s
     acceleration = frame.col("acceleration", np.nan).astype(float)

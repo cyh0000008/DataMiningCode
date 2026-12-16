@@ -37,7 +37,7 @@ class BrakeTorqueResponseSlow(BaseMetric):
         return measure_brake_response(frame.time_s, request, response, *states, mode=self.mode)
 
     def evaluate(self, frame):
-        from mining_common.brake_torque_response import response_delay_limit
+        from mining_common.brake_torque_response import slow_response_limit
 
         measured = self.measure(frame)
         if not isinstance(measured, tuple):
@@ -60,7 +60,7 @@ class BrakeTorqueResponseSlow(BaseMetric):
             events = [
                 MetricEvent(
                     start_s=item.request_time, end_s=item.response_time,
-                    severity=(item.delay_s - response_delay_limit(item.direction, self.drive)) * 1000,
+                    severity=(item.delay_s - slow_response_limit(item.direction, self.drive, self.powertrain_type)) * 1000,
                     message=f"{label} torque response delay {item.delay_s * 1000:.1f} ms",
                     values={
                         "value_time_s": item.response_time,
@@ -70,7 +70,7 @@ class BrakeTorqueResponseSlow(BaseMetric):
                         "direction": item.direction,
                     },
                 )
-                for item in measurements if item.delay_s > response_delay_limit(item.direction, self.drive) + 1e-9
+                for item in measurements if item.delay_s > slow_response_limit(item.direction, self.drive, self.powertrain_type) + 1e-9
             ]
         result = result_from_events(self.name, self.category, frame, len(measurements), events,
                                     result_mode=self.result_mode)

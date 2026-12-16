@@ -1,7 +1,7 @@
 import numpy as np
 
 from mining_common.brake_torque_response import (
-    DELAY_LIMIT_S, measure_brake_response, measure_drive_response, response_delay_limit,
+    DELAY_LIMIT_S, measure_brake_response, measure_drive_response, slow_response_limit,
 )
 
 
@@ -60,9 +60,12 @@ def test_drive_uses_directional_delay_limits_and_200_nm_floor():
     flags = np.ones_like(time)
     measured, unavailable = measure_drive_response(time, request, response, flags, flags)
     assert unavailable == 0
-    assert [item.delay_s > response_delay_limit(item.direction, drive=True) for item in measured] == [
+    assert [item.delay_s > slow_response_limit(item.direction, True, "ICE") for item in measured] == [
         False, True,
     ]
+    for powertrain in ("BEV", "PHEV", "EREV"):
+        assert [slow_response_limit(direction, True, powertrain) for direction in (1, -1)] == [.25, .25]
+        assert all(item.delay_s > slow_response_limit(item.direction, True, powertrain) for item in measured)
     insufficient, _ = measure_drive_response(time, request, response, flags, flags, mode="insufficient")
     assert insufficient[0].limit_nm == 800
     assert measure_drive_response(time, request, response, flags, flags * 2) == ([], 0)

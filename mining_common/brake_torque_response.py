@@ -23,6 +23,10 @@ CROSSING_FRACTION = 0.20
 RESPONSE_NOISE_MULTIPLIER = 3.0
 
 
+def slow_response_limit(direction, drive, powertrain_type):
+    return response_delay_limit(direction, drive and powertrain_type == "ICE")
+
+
 @dataclass(frozen=True)
 class BrakeResponse:
     direction: int

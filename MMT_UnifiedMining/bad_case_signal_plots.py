@@ -71,7 +71,7 @@ def vertical_series(samples, origin):
 
 
 def can_series(session: Any, required_signals: list[str], origin: float,
-               unp_gate: Any = None) -> tuple[list[PlotSeries], list[str]]:
+               unp_gate: Any = None, *, include_common: bool = True) -> tuple[list[PlotSeries], list[str]]:
     from can_unp_gate import ACC_ACTIVE_SIGNALS
     from signal_lib import LONGITUDINAL_ACCELERATION_SIGNAL
 
@@ -80,7 +80,8 @@ def can_series(session: Any, required_signals: list[str], origin: float,
     series = []
     missing = []
     gate_range = session.common_time_range(required_signals) if unp_gate is not None else None
-    for name in dict.fromkeys([*CAN_SIGNALS, *required_signals]):
+    names = [*CAN_SIGNALS, *required_signals] if include_common else required_signals
+    for name in dict.fromkeys(names):
         if excluded_signal(name):
             continue
         if not session.has_signal(name):
@@ -89,7 +90,15 @@ def can_series(session: Any, required_signals: list[str], origin: float,
         record = session.get_store().get_signal(name)
         t = np.asarray(record["timestamps"], dtype=float)
         values = np.asarray([numeric(value) for value in record["values"]], dtype=float)
-        label, unit = CAN_SIGNALS.get(name, (name.split(".")[-1], "raw"))
+        signal = name.rsplit(".", 1)[-1]
+        if include_common:
+            label, unit = CAN_SIGNALS.get(name, (signal, "raw"))
+        else:
+            label = signal
+            unit = "Nm" if signal in {
+                "IACCBSCE_ACCTrq1", "IACCATC_AxlTrqRq", "ICSTBATS_TrqVl",
+                "IActAxleTrq", "IRegenBrkAxTorqRqst",
+            } else "state"
         series.append(PlotSeries(label, unit, t - origin, values))
         if (unp_gate is not None and gate_range is not None
                 and name in required_signals and name in ACC_ACTIVE_SIGNALS):
