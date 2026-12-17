@@ -13,8 +13,8 @@ def test_comfort_jerk_requires_a_continuous_same_direction_run():
 
 def test_adaptive_cutoff_calibration():
     np.testing.assert_allclose(
-        cutoff_frequency([0, 0.25, 0.5, 0.65, 0.8, 0.975, 1.15, 1.325, 1.5, 2]),
-        [7, 6.5, 6, 5.5, 5, 4.9375, 4.75, 4.4375, 4, 4],
+        cutoff_frequency([0, 0.25, 0.5, 0.65, 0.8, 0.975, 1.15, 1.325, 1.5, 2, 2.5, 3, 3.5, 4]),
+        [7, 6.5, 6, 5.5, 5, 4.9375, 4.75, 4.4375, 4, 3.5, 3, 2.5, 2, 2],
     )
 
 
@@ -28,4 +28,5 @@ def test_vertical_excitation_strengthens_filter_without_dropping_samples():
     filtered = filter_longitudinal(t, a, t, z)
     np.testing.assert_array_equal(np.isnan(filtered), np.isnan(a))
     np.testing.assert_allclose(filtered[600:625], baseline[600:625])
-    assert np.ptp(filtered[300:325]) < np.ptp(baseline[300:325])
+    limited = filter_longitudinal(t, a, t, np.minimum(z, 9.81 + 1.5))
+    assert np.ptp(filtered[300:325]) < np.ptp(limited[300:325]) < np.ptp(baseline[300:325])

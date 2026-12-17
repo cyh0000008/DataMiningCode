@@ -11,7 +11,7 @@ from typing import Any, Callable
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from mining_common.adaptive_acceleration import (
-    MID_EXCITATION_MPS2, SATURATION_MPS2, STRONG_FILTER_START_MPS2, VERTICAL_REFERENCE_MPS2,
+    HIGH_EXCITATION_MPS2, MID_EXCITATION_MPS2, SATURATION_MPS2, STRONG_FILTER_START_MPS2, VERTICAL_REFERENCE_MPS2,
 )
 
 from jerk_utils import jerk_from_acceleration
@@ -64,7 +64,8 @@ def vertical_series(samples, origin):
         PlotSeries("Z-axis excitation |az * 9.81 - 9.81|", "m/s2", axis, excitation, group),
         PlotSeries("6 Hz", "m/s2", axis, np.full_like(axis, MID_EXCITATION_MPS2), group),
         PlotSeries("5 Hz", "m/s2", axis, np.full_like(axis, STRONG_FILTER_START_MPS2), group),
-        PlotSeries("4 Hz", "m/s2", axis, np.full_like(axis, SATURATION_MPS2), group),
+        PlotSeries("4 Hz", "m/s2", axis, np.full_like(axis, HIGH_EXCITATION_MPS2), group),
+        PlotSeries("2 Hz", "m/s2", axis, np.full_like(axis, SATURATION_MPS2), group),
         PlotSeries("/mla/egopose.acceleration.acceleration_local.az * 9.81", "m/s2", axis, z,
                    "Vertical acceleration"),
     ]
@@ -113,7 +114,7 @@ def can_series(session: Any, required_signals: list[str], origin: float,
             filtered_t, filtered = session.get_signal_slice(name, t[0], t[-1])
             filtered_t = np.asarray(filtered_t, dtype=float)
             filtered = np.asarray(filtered, dtype=float)
-            series.append(PlotSeries("Acceleration (adaptive 7-6-5-4 Hz)", "m/s2",
+            series.append(PlotSeries("Acceleration (adaptive 7-6-5-4-2 Hz)", "m/s2",
                                      filtered_t - origin, filtered))
             series.append(PlotSeries("Sustained jerk (robust quadratic 0.4s)", "m/s3", filtered_t - origin,
                                      jerk_from_acceleration(filtered_t, filtered)))
@@ -143,7 +144,7 @@ def topic_series(frames: list[dict], origin: float, metric_module=None) -> tuple
                     keys_used.add(key.value)
     definitions = [
         ("Vehicle speed", "m/s", "matched_chassis", ("vehicle_speed_average",)),
-        ("Wheel acceleration (adaptive 7-6-5-4 Hz)", "m/s2", "matched_chassis", ("accleration_on_wheel",)),
+        ("Wheel acceleration (adaptive 7-6-5-4-2 Hz)", "m/s2", "matched_chassis", ("accleration_on_wheel",)),
         ("Slope acceleration", "m/s2", "matched_msd_control", ("slope_acc",)),
         ("Front range", "m", "matched_fusion", ("closest_obj_x",)),
         ("Front TTC", "s", "matched_fusion", ("min_ttc",)),
@@ -203,7 +204,7 @@ def topic_series(frames: list[dict], origin: float, metric_module=None) -> tuple
                 values.extend(curve.values())
                 times.append(times[-1])
                 values.append(np.nan)
-            series.append(PlotSeries("Screening acceleration (adaptive 7-6-5-4 Hz)", "m/s2",
+            series.append(PlotSeries("Screening acceleration (adaptive 7-6-5-4-2 Hz)", "m/s2",
                                      np.asarray(times), np.asarray(values)))
     for label, unit, source, keys in definitions:
         samples = {}
@@ -309,7 +310,7 @@ def topic_series(frames: list[dict], origin: float, metric_module=None) -> tuple
                 axis = np.asarray(sorted(samples), dtype=float)
                 values = np.asarray([samples[t] for t in axis])
                 if np.any(np.isfinite(values)):
-                    label = ("Stop jerk actual acceleration (adaptive 7-6-5-4 Hz)" if key == "acc_ego_real"
+                    label = ("Stop jerk actual acceleration (adaptive 7-6-5-4-2 Hz)" if key == "acc_ego_real"
                              else "Stop jerk source: " + key)
                     series.insert(0 if source == "control" else priority, PlotSeries(
                         label, unit, axis / 1000 - origin, values))

@@ -4,10 +4,12 @@ import numpy as np
 BASE_HZ = 7.0
 MID_HZ = 6.0
 STRONG_FILTER_START_HZ = 5.0
-MIN_HZ = 4.0
+HIGH_EXCITATION_HZ = 4.0
+MIN_HZ = 2.0
 MID_EXCITATION_MPS2 = 0.5
 STRONG_FILTER_START_MPS2 = 0.8
-SATURATION_MPS2 = 1.5
+HIGH_EXCITATION_MPS2 = 1.5
+SATURATION_MPS2 = 3.5
 EXCITATION_HALF_WINDOW_S = 0.25
 VERTICAL_REFERENCE_MPS2 = 9.81
 
@@ -19,9 +21,14 @@ def cutoff_frequency(deviation):
         (0.0, MID_EXCITATION_MPS2, STRONG_FILTER_START_MPS2),
         (BASE_HZ, MID_HZ, STRONG_FILTER_START_HZ),
     )
-    strong_excitation = np.maximum(deviation - STRONG_FILTER_START_MPS2, 0.0)
-    fraction = strong_excitation / (SATURATION_MPS2 - STRONG_FILTER_START_MPS2)
-    return linear - (STRONG_FILTER_START_HZ - MIN_HZ) * fraction**2
+    strong_excitation = np.clip(deviation, STRONG_FILTER_START_MPS2, HIGH_EXCITATION_MPS2)
+    fraction = (strong_excitation - STRONG_FILTER_START_MPS2) / (
+        HIGH_EXCITATION_MPS2 - STRONG_FILTER_START_MPS2
+    )
+    extension = np.interp(
+        deviation, (HIGH_EXCITATION_MPS2, SATURATION_MPS2), (0.0, HIGH_EXCITATION_HZ - MIN_HZ),
+    )
+    return linear - (STRONG_FILTER_START_HZ - HIGH_EXCITATION_HZ) * fraction**2 - extension
 
 
 def _forward_backward(values, dt, frequency):

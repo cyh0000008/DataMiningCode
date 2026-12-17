@@ -22,7 +22,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from DataMining import h5_files_are_continuous, load_config
 from mining_common.adaptive_acceleration import (
-    MID_EXCITATION_MPS2, SATURATION_MPS2, STRONG_FILTER_START_MPS2, VERTICAL_REFERENCE_MPS2,
+    HIGH_EXCITATION_MPS2, MID_EXCITATION_MPS2, SATURATION_MPS2, STRONG_FILTER_START_MPS2, VERTICAL_REFERENCE_MPS2,
 )
 from metric_utils import effective_ttc, jerk_from_acceleration, time_window_moving_average
 from metric_display_names import metric_display_name
@@ -297,7 +297,11 @@ def generate_report_with_images(
                 needed_end = max([case.end_s] + [stamp for _, stamp in evidence_markers(case)])
                 frame = frame_cache.get(case.source_path, needed_end)
                 image_path = temp_dir / ("case_%04d.png" % index)
-                draw_case_plot(frame, case, image_path, powertrain_type=frame_cache.config.get("powertrain_type"))
+                draw_case_plot(
+                    frame, case, image_path,
+                    powertrain_type=frame_cache.config.get("powertrain_type"),
+                    brake_interface=frame_cache.config.get("brake_interface", "Fx"),
+                )
                 add_image_to_sheet(sheet, case.row_index, image_col, image_path)
                 full_image = plot_dir / image_path.name
                 shutil.copy2(image_path, full_image)
@@ -460,7 +464,7 @@ def style_output_workbook(sheet: Any, image_col: int) -> None:
             sheet.cell(row=row, column=col).alignment = Alignment(vertical="center", wrap_text=True)
 
 
-def draw_case_plot(frame: SignalFrame, case: CaseRow, output_path: Path, *, powertrain_type=None) -> None:
+def draw_case_plot(frame: SignalFrame, case: CaseRow, output_path: Path, *, powertrain_type=None, brake_interface="Fx") -> None:
     if frame.length < 2:
         raise ValueError("H5 信号长度不足")
     t = frame.time_s.astype(float)
@@ -473,7 +477,8 @@ def draw_case_plot(frame: SignalFrame, case: CaseRow, output_path: Path, *, powe
     if int(np.sum(mask)) < 2:
         raise ValueError("case 附近可绘制采样点不足")
 
-    panels = build_panels(frame, case.metric_name, mask, powertrain_type=powertrain_type)
+    panels = build_panels(frame, case.metric_name, mask, powertrain_type=powertrain_type,
+                          brake_interface=brake_interface)
     if not panels:
         raise ValueError("没有可绘制的关键信号")
 
@@ -694,7 +699,7 @@ def build_evidence_panel(frame: SignalFrame, case: CaseRow, mask: np.ndarray) ->
     )
 
 
-def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray, *, powertrain_type=None) -> List[PlotPanel]:
+def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray, *, powertrain_type=None, brake_interface="Fx") -> List[PlotPanel]:
     metric = metric_name.lower()
     panels: List[PlotPanel] = []
 
@@ -769,7 +774,7 @@ def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray, *, powe
     if frame.has("plot_raw_acceleration"):
         for line in acc_lines:
             if line.label == "纵向加速度":
-                line.label = "纵向加速度（7→6→5→4 Hz）"
+                line.label = "纵向加速度（7→6→5→4→2 Hz）"
     if acc_lines:
         panels.append(PlotPanel("纵向加速度", "m/s2", acc_lines))
     vertical_lines = signal_lines(frame, mask, [
@@ -786,7 +791,7 @@ def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray, *, powe
                 "Z轴激励", "m/s2",
                 [PlotLine("|Z − 9.81|", deviation, (14, 116, 144))],
                 thresholds=[("6 Hz", MID_EXCITATION_MPS2), ("5 Hz", STRONG_FILTER_START_MPS2),
-                            ("4 Hz", SATURATION_MPS2)],
+                            ("4 Hz", HIGH_EXCITATION_MPS2), ("2 Hz", SATURATION_MPS2)],
             ))
     if frame.has("acceleration"):
         jerk = jerk_from_acceleration(t, acceleration)
@@ -831,6 +836,14 @@ def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray, *, powe
     )
     for title, unit, specs in groups:
         lines = signal_lines(frame, mask, specs)
+        if (title == "制动扭矩" and str(brake_interface).strip().lower() == "fx"
+                and str(powertrain_type).strip().upper() in {"BEV", "PHEV", "EREV"}
+                and frame.has("actual_brake_torque") and frame.has("actual_drive_torque")):
+            hydraulic = frame.col("actual_brake_torque", np.nan)[mask]
+            axle = frame.col("actual_drive_torque", np.nan)[mask]
+            total = hydraulic + np.maximum(0.0, -axle)
+            if np.any(np.isfinite(total)):
+                lines.append(PlotLine("总制动扭矩", total, (126, 34, 206)))
         if lines:
             panels.append(PlotPanel(title, unit, lines))
 
