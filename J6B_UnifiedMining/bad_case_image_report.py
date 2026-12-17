@@ -774,7 +774,7 @@ def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray, *, powe
     if frame.has("plot_raw_acceleration"):
         for line in acc_lines:
             if line.label == "纵向加速度":
-                line.label = "纵向加速度（7→6→5→4→2 Hz）"
+                line.label = "纵向加速度（7→6→5→4→1 Hz）"
     if acc_lines:
         panels.append(PlotPanel("纵向加速度", "m/s2", acc_lines))
     vertical_lines = signal_lines(frame, mask, [
@@ -791,7 +791,7 @@ def build_panels(frame: SignalFrame, metric_name: str, mask: np.ndarray, *, powe
                 "Z轴激励", "m/s2",
                 [PlotLine("|Z − 9.81|", deviation, (14, 116, 144))],
                 thresholds=[("6 Hz", MID_EXCITATION_MPS2), ("5 Hz", STRONG_FILTER_START_MPS2),
-                            ("4 Hz", HIGH_EXCITATION_MPS2), ("2 Hz", SATURATION_MPS2)],
+                            ("4 Hz", HIGH_EXCITATION_MPS2), ("1 Hz", SATURATION_MPS2)],
             ))
     if frame.has("acceleration"):
         jerk = jerk_from_acceleration(t, acceleration)

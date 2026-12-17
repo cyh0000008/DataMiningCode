@@ -13,8 +13,8 @@ def test_comfort_jerk_requires_a_continuous_same_direction_run():
 
 def test_adaptive_cutoff_calibration():
     np.testing.assert_allclose(
-        cutoff_frequency([0, 0.25, 0.5, 0.65, 0.8, 0.975, 1.15, 1.325, 1.5, 2, 2.5, 3, 3.5, 4]),
-        [7, 6.5, 6, 5.5, 5, 4.9375, 4.75, 4.4375, 4, 3.5, 3, 2.5, 2, 2],
+        cutoff_frequency([0, 0.25, 0.5, 0.65, 0.8, 0.975, 1.15, 1.325, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]),
+        [7, 6.5, 6, 5.5, 5, 4.9375, 4.75, 4.4375, 4, 3.5, 3, 2.5, 2, 1.5, 1, 1],
     )
 
 

@@ -124,7 +124,7 @@ with tempfile.TemporaryDirectory() as folder:
     grouped = {line.label: panel for panel in report_panels for line in panel.lines}
     assert grouped["VehSpd_Internal"] is grouped["IVehSpdAvgDrvn_1"]
     assert grouped["FLT1_Fusing_Status"] is grouped["Cut-in flag"]
-    assert grouped["MRR_ACCTargetAx"] is grouped["纵向加速度（7→6→5→4→2 Hz）"]
+    assert grouped["MRR_ACCTargetAx"] is grouped["纵向加速度（7→6→5→4→1 Hz）"]
     assert grouped["IBrkPdlPos"].unit == "%"
     assert grouped["IEngSpd"].unit == "rpm"
     assert not build_signal_frame(h5path, config).has("plot_eth_speed")
@@ -221,7 +221,7 @@ with tempfile.TemporaryDirectory() as folder:
             assert labels and "FLT1_Fusing_Status" not in labels, metric.name
         else:
             assert {"VehSpd_Internal", "FLT1_Fusing_Status", "Cut-in flag", "MRR_ACCTargetAx",
-                "IBrkPdlPos", "IEngSpd", "纵向加速度（7→6→5→4→2 Hz）", "前车距离", "ACC active"} <= labels, metric.name
+                "IBrkPdlPos", "IEngSpd", "纵向加速度（7→6→5→4→1 Hz）", "前车距离", "ACC active"} <= labels, metric.name
         draw_case_plot(frame, case, work / "all_metrics.png")
         with Image.open(work / "all_metrics.png") as image:
             assert image.width % 1180 == 0 and image.height >= (250 if dedicated else 650)
