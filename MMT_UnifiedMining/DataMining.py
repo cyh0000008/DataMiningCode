@@ -148,12 +148,15 @@ class MetricModule:
         return f"{self.pipeline_name}__{self.name}"
 
 
+MAX_BAD_CASES_PER_METRIC = 30
+
+
 @dataclass
 class BadCaseExtractRule:
     enabled: bool = True
-    min_severity: float | None = 0.0
+    min_severity: float | None = None
     top_n: int | None = None
-    max_cases: int | None = 20
+    max_cases: int | None = MAX_BAD_CASES_PER_METRIC
     sort_by: str = "severity_desc"
 
 
@@ -2704,9 +2707,8 @@ def select_bad_case_records(candidates: list[dict[str, Any]], rule: BadCaseExtra
 
     if rule.top_n is not None:
         candidates = candidates[: rule.top_n]
-    if rule.max_cases is not None:
-        candidates = candidates[: rule.max_cases]
-    return candidates
+    limit = MAX_BAD_CASES_PER_METRIC if rule.max_cases is None else min(rule.max_cases, MAX_BAD_CASES_PER_METRIC)
+    return candidates[:limit]
 
 
 def describe_bad_case_rule(rule: BadCaseExtractRule) -> str:
@@ -2715,8 +2717,8 @@ def describe_bad_case_rule(rule: BadCaseExtractRule) -> str:
         parts.append(f"min_severity>={rule.min_severity:g}")
     if rule.top_n is not None:
         parts.append(f"top_n={rule.top_n}")
-    if rule.max_cases is not None:
-        parts.append(f"max_cases={rule.max_cases}")
+    limit = MAX_BAD_CASES_PER_METRIC if rule.max_cases is None else min(rule.max_cases, MAX_BAD_CASES_PER_METRIC)
+    parts.append(f"max_cases={limit}")
     return "; ".join(parts)
 
 

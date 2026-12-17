@@ -2,9 +2,9 @@
   "enabled": true,
   "output_filename": "bad_case_report.xlsx",
   "default_rule": {
-    "severity_threshold": 0.0,
-    "severity_top_n": 10,
-    "max_cases": 10
+    "severity_threshold": null,
+    "severity_top_n": null,
+    "max_cases": 30
   },
   "metric_rules": {}
 }

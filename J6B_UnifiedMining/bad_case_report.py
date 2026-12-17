@@ -13,10 +13,11 @@ from reporting import ensure_xlsx, metric_report_sort_key
 from metric_display_names import is_retired_metric, metric_display_name
 
 
+MAX_BAD_CASES_PER_METRIC = 30
 DEFAULT_RULE = {
-    "severity_threshold": 0.0,
-    "severity_top_n": 10,
-    "max_cases": 10,
+    "severity_threshold": None,
+    "severity_top_n": None,
+    "max_cases": MAX_BAD_CASES_PER_METRIC,
 }
 
 BAD_CASE_HEADERS = [
@@ -152,8 +153,8 @@ def apply_bad_case_rule(cases: List[Dict[str, Any]], rule: Mapping[str, Any]) ->
     filtered.sort(key=lambda item: float(item["severity"]), reverse=True)
     if severity_top_n is not None:
         filtered = filtered[:severity_top_n]
-    if max_cases is not None:
-        filtered = filtered[:max_cases]
+    limit = MAX_BAD_CASES_PER_METRIC if max_cases is None else min(max_cases, MAX_BAD_CASES_PER_METRIC)
+    filtered = filtered[:limit]
 
     for rank, case in enumerate(filtered, 1):
         case["severity_rank"] = rank
