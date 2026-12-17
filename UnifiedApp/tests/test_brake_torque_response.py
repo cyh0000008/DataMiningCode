@@ -61,6 +61,19 @@ def test_drive_gate_loss_during_response_cuts_observation_for_all_modes():
             assert not any(item is not None for item in measured)
 
 
+def test_continuation_can_complete_response_without_counting_new_request():
+    time = np.arange(0, 3, .01)
+    request = np.where((time >= .5) & (time < 2), 1000, 0)
+    response = np.where((time >= .85) & (time < 2.3), 1000, 0)
+    flags = np.ones_like(time)
+    measured, unavailable = measure_drive_response(
+        time, request, response, flags, flags, request_end_time=.7,
+    )
+    assert unavailable == 0
+    assert len(measured) == 1
+    assert measured[0].request_time < .7 < measured[0].response_time
+
+
 def test_deviation_uses_absolute_floor_and_relative_tolerance():
     time = np.arange(0, 2, .01)
     active = time >= .5

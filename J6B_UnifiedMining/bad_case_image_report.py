@@ -87,6 +87,9 @@ class FrameCache:
     def get(self, source_path: str, needed_end_s: float) -> SignalFrame:
         normalized = str(Path(source_path).resolve())
         cache_key = "%s|%.1f" % (normalized, math.ceil(max(needed_end_s, 0.0) / 300.0))
+        cached = self.cache.get(cache_key)
+        if cached is not None and cached.length and needed_end_s > float(cached.time_s[-1]) + 1e-9:
+            self.cache.pop(cache_key)
         if cache_key not in self.cache:
             if len(self.cache) >= 2:
                 self.cache.pop(next(iter(self.cache)))
@@ -291,7 +294,8 @@ def generate_report_with_images(
         for index, case in enumerate(cases, 1):
             logger("[%d/%d] %s %.3f-%.3fs" % (index, len(cases), case.metric_name, case.start_s, case.end_s))
             try:
-                frame = frame_cache.get(case.source_path, case.end_s)
+                needed_end = max([case.end_s] + [stamp for _, stamp in evidence_markers(case)])
+                frame = frame_cache.get(case.source_path, needed_end)
                 image_path = temp_dir / ("case_%04d.png" % index)
                 draw_case_plot(frame, case, image_path, powertrain_type=frame_cache.config.get("powertrain_type"))
                 add_image_to_sheet(sheet, case.row_index, image_col, image_path)

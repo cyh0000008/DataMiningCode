@@ -1479,6 +1479,7 @@ def build_can_folder_context(
         h5_files = list(h5_files)
     primary_h5_file = select_primary_h5_file(h5_files, preprocess_signals)
     additional_h5_files: list[str] = []
+    continuation_h5_files: list[str] = []
     context_folder_paths = [str(folder)]
     context_end_timestamp: float | None = None
     primary_h5_range = calculate_h5_time_range(primary_h5_file)
@@ -1493,6 +1494,7 @@ def build_can_folder_context(
             cross_done_max_gap_seconds,
         ):
             additional_h5_files.append(next_primary_h5_file)
+            continuation_h5_files = next_h5_files
             context_folder_paths.append(str(next_folder))
             if primary_h5_range is not None:
                 context_end_timestamp = primary_h5_range[1] + float(cross_done_context_seconds)
@@ -1509,6 +1511,7 @@ def build_can_folder_context(
         "primary_h5_file": primary_h5_file,
         "primary_end_timestamp": primary_h5_range[1] if primary_h5_range else None,
         "additional_h5_files": additional_h5_files,
+        "continuation_h5_files": continuation_h5_files,
         "context_h5_files": [primary_h5_file] + additional_h5_files if primary_h5_file else [],
         "context_end_timestamp": context_end_timestamp,
         "session": None,

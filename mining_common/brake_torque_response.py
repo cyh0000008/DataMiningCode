@@ -68,21 +68,23 @@ def _crossing(time, delta, level, start, end):
 
 
 def measure_brake_response(time, request, response, active, brake_type, denied, brake_state, epb_state,
-                           *, mode="slow"):
+                           *, mode="slow", request_end_time=None):
     eligible = (np.asarray(active) == 1) & (np.asarray(brake_type) == 6) & (np.asarray(denied) == 0)
     command = eligible & (np.asarray(request) > 0)
     normal = command & ((np.asarray(brake_state) == 1) | (np.asarray(epb_state) == 1))
     return _measure_torque_response(time, request, response, command, normal,
-                                    np.asarray(denied) == 0, mode, drive=False, observation_gate=eligible)
+                                    np.asarray(denied) == 0, mode, drive=False, observation_gate=eligible,
+                                    request_end_time=request_end_time)
 
 
-def measure_drive_response(time, request, response, active, request_status, *, mode="slow"):
+def measure_drive_response(time, request, response, active, request_status, *, mode="slow", request_end_time=None):
     normal = (np.asarray(active) == 1) & (np.asarray(request_status) == 1)
-    return _measure_torque_response(time, request, response, normal, normal, normal, mode, drive=True)
+    return _measure_torque_response(time, request, response, normal, normal, normal, mode, drive=True,
+                                    request_end_time=request_end_time)
 
 
 def _measure_torque_response(time, request, response, command, normal, eligible, mode, *, drive,
-                             observation_gate=None):
+                             observation_gate=None, request_end_time=None):
     if mode not in {"slow", "overshoot", "insufficient"}:
         raise ValueError(f"Unknown torque response mode: {mode}")
     time, request, response = (np.asarray(values, dtype=float) for values in (time, request, response))
@@ -106,6 +108,8 @@ def _measure_torque_response(time, request, response, command, normal, eligible,
         runs = np.split(edges, cuts)
         for ordinal, run in enumerate(runs):
             start, last = int(run[0]), int(run[-1])
+            if request_end_time is not None and t[start] > request_end_time:
+                break
             direction = int(np.sign(q[start] - q[start - 1]))
             base = int(np.searchsorted(t, t[start - 1] - BASELINE_S))
             if start - base < 3 or t[start - 1] - t[base] < CONFIRM_S:

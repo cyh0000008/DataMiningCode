@@ -42,7 +42,7 @@ def build_measurement_session(context, signals=PLOT_SIGNALS):
     if not primary:
         return None
     siblings = []
-    for path in context["h5_files"]:
+    for path in dict.fromkeys([*context["h5_files"], *context.get("continuation_h5_files", [])]):
         if path == primary:
             continue
         try:
@@ -51,7 +51,10 @@ def build_measurement_session(context, signals=PLOT_SIGNALS):
                     siblings.append(path)
         except OSError:
             continue
-    return FolderSession(primary, list(signals), additional_h5_files=siblings)
+    return FolderSession(
+        primary, list(signals), additional_h5_files=siblings,
+        context_end_timestamp=context.get("context_end_timestamp"),
+    )
 
 
 def _sample(session, name, axis, state, max_gap):
@@ -104,7 +107,11 @@ def run_brake_response(folder_context, mode, *, drive=False):
         for name in (DRIVE_STATES if drive else STATES)
     ]
     measure = measure_drive_response if drive else measure_brake_response
-    measured, unavailable = measure(axis, request, response, *states, mode=mode)
+    measured, unavailable = measure(
+        axis, request, response, *states, mode=mode,
+        request_end_time=(folder_context.get("primary_end_timestamp")
+                          if folder_context.get("continuation_h5_files") else None),
+    )
     torque_label = "驱动" if drive else "制动"
     if mode != "slow":
         bad = [item for item in measured if item is not None]
