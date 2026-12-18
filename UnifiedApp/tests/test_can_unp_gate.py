@@ -259,7 +259,11 @@ with tempfile.TemporaryDirectory() as tmp:
         module = importlib.import_module("metrics.can.code." + path.stem)
         if requires_unp(module):
             affected.append(path.stem)
-    assert len(affected) == 11, affected
+    scene_metrics = {f"acc_heavy_braking_{scene}_count" for scene in ("follow_stop", "follow", "no_target", "redlight")}
+    assert scene_metrics <= set(affected), affected
+    stability_exits = {f"acc_exit_after_{feature}" for feature in ("abs", "tcs", "vse")}
+    assert stability_exits <= set(affected), affected
+    assert len(set(affected) - scene_metrics - stability_exits) == 11, affected
     assert all(name.startswith("acc_") for name in affected), affected
     assert not requires_unp(tcs)
 '''],

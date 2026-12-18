@@ -393,6 +393,7 @@ def required_fields_for_metrics(metrics: Iterable[BaseMetric]) -> List[str]:
     fields: List[str] = ["time_s", "time_ms"]
     for metric in metrics:
         fields.extend(metric_required_fields(metric))
+        fields.extend(getattr(metric, "optional_stitch_fields", ()))
     return list(dict.fromkeys(fields))
 
 

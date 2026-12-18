@@ -711,6 +711,12 @@ def _add_derived_fields(
         if source in fields:
             fields[target] = _boolish(fields[source])
 
+    # Scene metrics must distinguish a real no-target state from filled fallback values.
+    fields["heavy_brake_target_signals_available"] = np.full(
+        n, all(name in fields for name in (
+            "flt1_cutin_flag", "front_target_id", "front_range", "front_velocity_abs",
+        )), dtype=bool,
+    )
     if "flt1_cutin_flag" not in fields:
         cutin_flag_default = float(defaults.get("flt1_cutin_flag_default", 0.0))
         fields["flt1_cutin_flag"] = np.full(n, cutin_flag_default, dtype=float)

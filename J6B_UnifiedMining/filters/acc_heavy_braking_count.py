@@ -90,6 +90,7 @@ class AccHeavyBrakingCountMetric(BaseMetric):
                 {
                     "necessity_review": review,
                     "min_acc": round(min_acc, 3),
+                    "problem_index": int(seg.start) + int(np.nanargmin(event_accel)),
                     "decel_jump": round(decel_jump, 3),
                     "decel_slope": round(decel_slope, 3),
                 },

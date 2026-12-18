@@ -39,6 +39,7 @@ from datetime import datetime
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from mining_common.heavy_braking_scenes import PROFILE_SCENES, SCENE_NAMES, SCENE_RULES, metric_key
 from mining_common.calibration import (FOLLOW_STOP_DYNAMICS, FOLLOW_START_JERK_LIMIT, JERK_INTENSITY, PROFILE_SCREENING, POWERTRAIN_RELEASE_THRESHOLDS, RELEASE_THRESHOLDS, powertrain_threshold)
 from mining_common.brake_interface import MMT_ONLY_METRICS, normalize_brake_interface, metric_matches_interface
 from typing import Any
@@ -80,6 +81,7 @@ HEADER_FONT = Font(name=REPORT_FONT_NAME, bold=True, color="FFFFFF")
 # 中文指标名 -> (legacy 结果文件类型, 英文指标名, 填入模板的指标类型列)
 # unified 格式会忽略 legacy 类型，只按英文指标名 + MPI/CPI 查找。
 SIGNAL_MAP: dict[str, tuple[str, str, str]] = {
+    **{label: ("can", metric_key(scene), "MPI") for scene, label in SCENE_NAMES.items()},
     "制动跳变导致的实车加速度抖动": ("can", "acc_brake_rapid_toggle_decel_jump_count", "MPI"),
     "刹停顿挫": ("topic", "stop_jerk", "CPI"),
     "起步最大加速度": ("topic", "stop2go_max_acc", "CPI"),
@@ -173,6 +175,7 @@ J6B_METRIC_NAMES = frozenset(
         "不合理低速",
         "点刹",
         "重制动",
+        *(SCENE_NAMES[key] for key in PROFILE_SCENES["J6B"]),
         "顿挫",
         "Override后顿挫",
         "Override后重制动",
@@ -361,6 +364,10 @@ def resolve_signal_mapping(cn_name: str, report_profile: str) -> tuple[str, str,
     normalized_name = normalize(cn_name)
     profile_overrides = PROFILE_SIGNAL_MAP_OVERRIDES.get(report_profile, {})
     mapping = profile_overrides.get(normalized_name) or SIGNAL_MAP.get(normalized_name)
+    if normalized_name in SCENE_NAMES.values() and normalized_name not in {
+        SCENE_NAMES[key] for key in PROFILE_SCENES[report_profile]
+    }:
+        return None
     if report_profile == REPORT_PROFILE_J6B and mapping and mapping[1] in MMT_ONLY_METRICS:
         return None
     return mapping
@@ -1278,7 +1285,9 @@ def compare_metric(base: MetricValue, target: MetricValue) -> tuple[str, float |
         return "无法比较", number_diff, bad_diff, "缺少可比较数值"
 
 
-def assess_release(value: MetricValue, threshold: float | None, metric_type: str) -> str:
+def assess_release(
+    value: MetricValue, threshold: float | None, metric_type: str, *, require_zero_exposure: bool = False,
+) -> str:
     if threshold is None:
         return "未配置准出标准"
     text = "" if value.raw is None else str(value.raw).strip()
@@ -1298,7 +1307,7 @@ def assess_release(value: MetricValue, threshold: float | None, metric_type: str
         if total == 0:
             return "样本不足，无法判定" if bad == 0 else invalid
         if bad == 0:
-            return "可准出"
+            return "样本不足，无法判定" if require_zero_exposure and total < threshold else "可准出"
         return "可准出" if total / bad >= threshold else "不满足准出"
 
     # Bare numeric legacy results remain usable; never extract a number from N/A or n=.
@@ -1347,9 +1356,10 @@ def compare_measurement(
 
 def target_highlight(
     base: MetricValue, target: MetricValue, threshold: float | None, metric_type: str,
+    *, require_zero_exposure: bool = False,
 ) -> str:
-    base_status = assess_release(base, threshold, metric_type)
-    target_status = assess_release(target, threshold, metric_type)
+    base_status = assess_release(base, threshold, metric_type, require_zero_exposure=require_zero_exposure)
+    target_status = assess_release(target, threshold, metric_type, require_zero_exposure=require_zero_exposure)
     if base_status not in {"可准出", "不满足准出"} or target_status not in {"可准出", "不满足准出"}:
         return ""
 
@@ -1827,7 +1837,7 @@ def ensure_driving_metric_row(ws, name):
         copy_cell_style(ws.cell(row - 1, col), ws.cell(row, col))
     ws.cell(row, 2, name)
     ws.cell(row, 3, "行车")
-    ws.cell(row, 4, METRIC_STANDARDS[name])
+    ws.cell(row, 4, METRIC_STANDARDS.get(name))
 
 
 def ensure_stop_jerk_row(ws):
@@ -2011,6 +2021,15 @@ def build_report(
     ensure_driving_metric_row(ws, "ABS触发关联ACC退出")
     ensure_driving_metric_row(ws, "TCS触发关联ACC退出")
     ensure_driving_metric_row(ws, "VSE触发关联ACC退出")
+    for scene in PROFILE_SCENES[report_profile]:
+        name = SCENE_NAMES[scene]
+        ensure_driving_metric_row(ws, name)
+        row = next(r for r in range(1, ws.max_row + 1) if ws.cell(r, 2).value == name)
+        rules = PROFILE_METRIC_STANDARD_OVERRIDES.get(report_profile, {}).get("重制动", METRIC_STANDARDS["重制动"])
+        ws.cell(row, 4).value = f"{SCENE_RULES[scene]}；按减速度峰值归类，MPI=场景有效里程/事件数"
+        priority = " > ".join(SCENE_NAMES[key] for key in PROFILE_SCENES[report_profile])
+        necessity = "；J6B 继续排除满足双车运动复核的必要重制动" if report_profile == "J6B" else ""
+        ws.cell(row, 4).comment = Comment(f"检出条件：{rules}{necessity}。互斥优先级：{priority}。", "DataMining")
     remove_retired_metric_rows(ws, report_profile)
     write_top_headers(ws, base_info, target_info)
     hidden_rows = hide_unmapped_template_rows(
@@ -2053,8 +2072,9 @@ def build_report(
         )
         target_value = get_value(datasets, "target", kind, english_name, metric_type)
         threshold = release_thresholds.get(cn_name)
+        scene_metric = cn_name in SCENE_NAMES.values()
         for col, value in ((9, base_value), (11, target_value)):
-            status = assess_release(value, threshold, metric_type)
+            status = assess_release(value, threshold, metric_type, require_zero_exposure=scene_metric)
             standard = f"{metric_type} ≥{threshold:g}" if threshold is not None else "未配置准出标准"
             standard_cell = ws.cell(row, col, standard)
             copy_cell_style(ws.cell(row, 8), standard_cell)
@@ -2073,7 +2093,7 @@ def build_report(
             result, number_diff, bad_diff, compare_reason = compare_metric(base_value, target_value)
             color_target_cell(
                 ws[f"{target_col}{row}"],
-                target_highlight(base_value, target_value, threshold, metric_type),
+                target_highlight(base_value, target_value, threshold, metric_type, require_zero_exposure=scene_metric),
             )
         else:
             result, number_diff, bad_diff = "仅target", None, None

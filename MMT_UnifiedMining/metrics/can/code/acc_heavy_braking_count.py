@@ -165,6 +165,11 @@ def count_acc_heavy_braking_events(
         dwell_threshold=heavy_brake_min_dwell_seconds,
         merge_gap_seconds=merge_gap_seconds,
     )
+    for event in events:
+        start = int(event["start_index"])
+        stop = int(event["end_index"]) + 1
+        peak = min(range(start, stop), key=accel_candidates.__getitem__)
+        event["peak_timestamp"] = candidate_timestamps[peak]
     max_event_severity = max((float(event["severity"]) for event in events), default=0.0)
 
     return {

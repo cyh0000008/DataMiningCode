@@ -42,7 +42,7 @@ class UnpActiveGate:
             unknown_count = sum(type(frame.get("np_on")) is not bool for frame in parsed)
             print(f"[UNP门控] {path.name}：{len(parsed)}帧，开启{active_count}帧，"
                   f"关闭{len(parsed) - active_count - unknown_count}帧，未知{unknown_count}帧")
-            frames.extend(parsed)
+            frames.extend(dict(frame, unp_stamp_ms=frame["timestamp_ms"]) for frame in parsed)
         self.uses_recorded_clock = any(_uses_recorded_can_clock(frame, can_start_s) for frame in frames)
         by_time = {}
         for frame in _frames_on_can_clock(frames, can_start_s):

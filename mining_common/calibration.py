@@ -28,6 +28,12 @@ def powertrain_threshold(metric, profile, powertrain):
     return POWERTRAIN_SCREENING[metric][profile][powertrain]
 
 
+# Initial independent scene release values follow the existing platform heavy-brake standard.
+HEAVY_BRAKING_SCENE_RELEASE = {
+    "J6B": {"跟车刹停重制动": 80, "跟车减速重制动": 80, "无目标重制动": 80, "Cut-in重制动": 80},
+    "MMT": {"跟车刹停重制动": 100, "跟车减速重制动": 100, "无目标重制动": 100, "红灯停车重制动": 100},
+}
+
 RELEASE_THRESHOLDS = {
     "J6B": {
         "驱动扭矩响应超调": 10,
@@ -63,6 +69,7 @@ RELEASE_THRESHOLDS = {
         "不合理低速": 100,
         "点刹": 80,
         "重制动": 80,
+        **HEAVY_BRAKING_SCENE_RELEASE["J6B"],
         "顿挫": 80,
         "Override后顿挫": 500,
         "Override后重制动": 500,
@@ -110,6 +117,7 @@ RELEASE_THRESHOLDS = {
         "不合理低速": 100,
         "点刹": 80,
         "重制动": 100,
+        **HEAVY_BRAKING_SCENE_RELEASE["MMT"],
         "顿挫": 100,
         "Override后顿挫": 500,
         "Override后重制动": 500,

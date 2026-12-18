@@ -76,6 +76,7 @@ class BaseMetric:
     result_mode = "case_rate"
     required_fields: Sequence[str] = ()
     powertrain_type = "PHEV"
+    uses_scene_mileage = False
 
     def run(self, frame: SignalFrame) -> MetricResult:
         start = time.time()
@@ -89,8 +90,8 @@ class BaseMetric:
                 category=self.category,
                 result_mode=self.result_mode,
                 source_path=frame.source_path,
-                distance_km=frame.distance_km,
-                distance_status=frame.distance_status,
+                distance_km=None if self.uses_scene_mileage else frame.distance_km,
+                distance_status="NO_SCENE_MILEAGE" if self.uses_scene_mileage else frame.distance_status,
                 total_cases=0,
                 bad_cases=0,
                 severity_score=0.0,
@@ -108,8 +109,9 @@ class BaseMetric:
         try:
             result = self.evaluate(frame)
             result.result_mode = self.result_mode
-            result.distance_km = frame.distance_km
-            result.distance_status = frame.distance_status
+            if not self.uses_scene_mileage:
+                result.distance_km = frame.distance_km
+                result.distance_status = frame.distance_status
             result.runtime_s = time.time() - start
             return result
         except Exception as exc:
@@ -118,8 +120,8 @@ class BaseMetric:
                 category=self.category,
                 result_mode=self.result_mode,
                 source_path=frame.source_path,
-                distance_km=frame.distance_km,
-                distance_status=frame.distance_status,
+                distance_km=None if self.uses_scene_mileage else frame.distance_km,
+                distance_status="NO_SCENE_MILEAGE" if self.uses_scene_mileage else frame.distance_status,
                 total_cases=0,
                 bad_cases=0,
                 severity_score=0.0,

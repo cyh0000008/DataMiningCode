@@ -13,6 +13,8 @@ SHARED_METRICS = frozenset({
     "traffic_light_stop2go_max_accel", "traffic_light_stop2go_accel_time",
     "traffic_light_stop2go_max_accel_time", "traffic_light_stop2go_max_jerk",
     "acc_rollback_count", "acc_set_speed_reach", "acc_unreasonable_low_speed_count",
+    "acc_heavy_braking_cutin_count", "acc_heavy_braking_follow_stop_count",
+    "acc_heavy_braking_follow_count", "acc_heavy_braking_no_target_count", "acc_heavy_braking_redlight_count",
     "acc_heavy_braking_count", "acc_heavy_braking_after_override_release_count", "acc_lost_arbitration",
 })
 MMT_ONLY_METRICS = frozenset({

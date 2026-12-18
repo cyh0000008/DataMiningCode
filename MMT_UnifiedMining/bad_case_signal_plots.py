@@ -356,7 +356,10 @@ def problem_annotations(detail: str, pipeline: str, origin: float, plot_range=No
             detail,
         )
         points = [float(time) for time in transition_times + exit_times + torque_times]
-        return spans, [point - offset(point, point) for point in points]
+        relative_points = [point - offset(point, point) for point in points]
+        relative_points.extend(float(value) / 1000.0 - origin for value in
+                               re.findall(r"\[BadPoint\s+time_ms=([-+]?\d+(?:\.\d+)?)\]", detail))
+        return spans, relative_points
     number = r"([-+]?\d+(?:\.\d+)?)"
     fields = ("time", "min_decel_time", "min_spd_time", "min_jerk_time",
               "max_jerk_time", "max_acc_val_time", "max_accel_time", "max_acc_time_ms",

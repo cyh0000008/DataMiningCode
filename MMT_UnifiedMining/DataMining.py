@@ -766,6 +766,10 @@ def calculate_metric_code_hash(metrics_by_pipeline: dict[str, list[MetricModule]
         base_dir / "signal_lib.py",
         base_dir / "longitudinal_preprocessor.py",
         base_dir / "can_unp_gate.py",
+        base_dir / "can_heavy_braking_scenes.py",
+        base_dir / "metrics/can/code/acc_heavy_braking_count.py",
+        base_dir / "metrics/topic/code/follow_stop_max_acc.py",
+        base_dir / "metrics/topic/code/redlight_stop_dis.py",
         base_dir / "override_braking_torque.py",
         base_dir / "metrics" / "can" / "code" / "acc_unreasonable_low_speed_count.py",
     }
@@ -1374,7 +1378,7 @@ def process_can_folder(
         missing_signals = session.missing_signals(required_signals) if session is not None else required_signals
         if missing_signals:
             details = [f"缺少信号: {', '.join(missing_signals)}"]
-            if metric.name == "acc_heavy_braking_after_override_release_count":
+            if metric.name == "acc_heavy_braking_after_override_release_count" or getattr(metric.module, "REQUIRES_BRAKING_SCENES", False):
                 details[0] = "未统计：" + details[0]
             statistics = {
                 "All Case Count": 0,
@@ -1388,7 +1392,7 @@ def process_can_folder(
                 result=False,
                 details=details,
                 statistics=statistics,
-                mileage_km=0.0 if metric.name == "acc_heavy_braking_after_override_release_count" else folder_mileage_km,
+                mileage_km=0.0 if details[0].startswith("未统计") else folder_mileage_km,
                 run_timestamp=run_timestamp,
                 segment_start_timestamp=segment_start_timestamp,
                 replace_existing=replace_existing_results,
@@ -1407,6 +1411,11 @@ def process_can_folder(
             continue
 
         try:
+            if getattr(metric.module, "REQUIRES_BRAKING_SCENES", False) and "braking_scene_frames" not in folder_context:
+                folder_context["braking_scene_frames"] = [
+                    frame for source in folder_context["context_folder_paths"]
+                    for frame in load_topic_frames_cached(source)
+                ] if unp_gate is not None and any(frame["np_on"] for frame in unp_gate.frames) else []
             check_result, check_details, check_statistics = normalize_metric_result(metric.runner(folder_context))
             csv_path = save_metric_result(
                 pipeline=pipeline,
@@ -1415,7 +1424,7 @@ def process_can_folder(
                 result=check_result,
                 details=check_details,
                 statistics=check_statistics,
-                mileage_km=folder_mileage_km,
+                mileage_km=check_statistics.get("Scene Mileage Km", folder_mileage_km),
                 run_timestamp=run_timestamp,
                 segment_start_timestamp=segment_start_timestamp,
                 replace_existing=replace_existing_results,
@@ -1435,7 +1444,8 @@ def process_can_folder(
         except Exception as exc:
             unp_skipped = isinstance(exc, UnpAlignmentError)
             failure_detail = ("未统计：Topic UNP 缺失或无法对齐；" if unp_skipped else "执行失败: ") + str(exc)
-            if not unp_skipped and metric.name == "acc_heavy_braking_after_override_release_count":
+            scene_metric = getattr(metric.module, "REQUIRES_BRAKING_SCENES", False)
+            if not unp_skipped and (scene_metric or metric.name == "acc_heavy_braking_after_override_release_count"):
                 failure_detail = "未统计：" + failure_detail
             csv_path = save_metric_result(
                 pipeline=pipeline,
@@ -1444,7 +1454,7 @@ def process_can_folder(
                 result=False,
                 details=[failure_detail],
                 statistics={},
-                mileage_km=0.0 if unp_skipped or metric.name == "acc_heavy_braking_after_override_release_count" else folder_mileage_km,
+                mileage_km=0.0 if unp_skipped or scene_metric or metric.name == "acc_heavy_braking_after_override_release_count" else folder_mileage_km,
                 run_timestamp=run_timestamp,
                 segment_start_timestamp=segment_start_timestamp,
                 replace_existing=replace_existing_results,

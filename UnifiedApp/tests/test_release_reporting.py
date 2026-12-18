@@ -71,6 +71,8 @@ class ReleaseReportingTests(unittest.TestCase):
                 wb = load_workbook(target)
                 for key in selected:
                     wb.active.append(["can", key, "MPI", 100, 1, 1, "100(100/1)", None])
+                wb.active.append(["can", "acc_heavy_braking_no_target_count", "MPI",
+                                  20, 0, 0, ">20(20/0)", None])
                 wb.save(target)
                 wb.close()
                 template = work / "old_template.xlsx"
@@ -88,7 +90,16 @@ class ReleaseReportingTests(unittest.TestCase):
                         for key, name in selected.items():
                             self.assertNotIn(key, values)
                             self.assertNotIn(name, values)
-                    self.assertIn("重制动", {cell.value for row in wb["Sheet1"] for cell in row})
+                    visible = {row[1].value for row in wb["Sheet1"] if not wb["Sheet1"].row_dimensions[row[0].row].hidden}
+                    self.assertIn("重制动", visible)
+                    self.assertTrue({"跟车刹停重制动", "跟车减速重制动", "无目标重制动"} <= visible)
+                    own, other = ("Cut-in重制动", "红灯停车重制动") if profile == "J6B" else ("红灯停车重制动", "Cut-in重制动")
+                    self.assertIn(own, visible)
+                    self.assertNotIn(other, visible)
+                    summary = wb["Sheet1"]
+                    scene_row = next(row for row in summary if row[1].value == "无目标重制动")
+                    self.assertEqual(scene_row[6].value, ">20(20/0)")
+                    self.assertEqual(scene_row[11].value, "样本不足，无法判定")
                 finally:
                     wb.close()
 
@@ -158,6 +169,9 @@ print("Loaded metrics:", len(names))
                     expected_table.update({name: 10 for name in
                                            ("制动扭矩响应超调", "制动扭矩响应不足", "制动扭矩响应过慢")})
                     expected_table.update({f"驱动扭矩响应{suffix}": 10 for suffix in ("超调", "不足", "过慢")})
+                    scene_names = ["跟车刹停重制动", "跟车减速重制动", "无目标重制动"]
+                    scene_names.append("Cut-in重制动" if profile == "J6B" else "红灯停车重制动")
+                    expected_table.update(dict.fromkeys(scene_names, 80 if profile == "J6B" else 100))
                     expected_table["点刹"] = 80
                     expected_table["刹停顿挫"] = 30
                     expected_table["制动跳变导致的实车加速度抖动"] = 500
